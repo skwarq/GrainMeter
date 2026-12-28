@@ -4,6 +4,20 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.4.4
+
+2026-12-28
+
+- Sonda: czujniki DS18B20 z numerem punktu zapisanym w bajtach TH = TL = n
+  (1–8, jak w sondach do STW-100) są same przypisywane do punktu n przy
+  pomiarze, a przypisanie jest zapamiętywane. Wymieniony czujnik z tym samym
+  numerem przejmuje punkt, gdy poprzedniego nie ma na magistrali. Dwa czujniki
+  z tym samym numerem nie są przypisywane, a błąd trafia do diagnostyki.
+- `automap` (portal, konsola): zawsze skanuje magistralę, najpierw przypisuje
+  po TH/TL, a pozostałe czujniki jak dotąd według kolejności ROM.
+- Dokumentacja zachowania STW-100 na 1-Wire oraz narzędzia ESP32-C6: sniffer
+  i emulator DS18B20.
+
 ## 0.4.3
 
 2026-11-27
