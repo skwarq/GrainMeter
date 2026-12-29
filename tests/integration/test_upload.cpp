@@ -435,3 +435,22 @@ TEST(Upload, EarlyDiagnosticsSurviveFailedWindows) {
   EXPECT_LE(hours * 4, gm::kBufferCapacity - 16);
   EXPECT_GE(hours, 12);
 }
+
+// The board temperature travels with every battery point, in the same request.
+TEST(Upload, BoardTemperatureSentWithDiagnostics) {
+  TestDevice t("diag-board-temp");
+  setup(t);
+  t.runFor(3600);
+  size_t rows = 0;
+  for (const auto& e : t.dev->mock().entries(kDiag)) {
+    if (!e.values.count("field1")) continue;
+    ++rows;
+    ASSERT_TRUE(e.values.count("field5"));
+    EXPECT_DOUBLE_EQ(std::stod(e.values.at("field5")), 20.0);
+    if (e.values.count("field3")) {
+      // Tells field5 from the buffered samples sent by older firmware.
+      EXPECT_NE(e.values.at("status").find(" buf="), std::string::npos);
+    }
+  }
+  EXPECT_GE(rows, 5u);
+}

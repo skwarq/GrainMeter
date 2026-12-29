@@ -380,18 +380,20 @@ Płytka zbiera te dane w pamięci RTC, a wysyła je **jednym żądaniem co
 baterię. Temperatury idą w każdym oknie. Jedno żądanie zawiera:
 
 - **Napięcie akumulatora z każdego pomiaru** (także bez sondy i bez
-  zmapowanych czujników): osobne wpisy `field1` [mV] z czasem pomiaru.
+  zmapowanych czujników): osobne wpisy `field1` [mV] z czasem pomiaru,
+  razem z `field5` = temperatura płytki [°C] z czujnika w procesorze.
 - **Stan urządzenia z każdego okna wysyłki** (domyślnie co godzinę): osobne
-  wpisy `field2`–`field8` z czasem okna.
+  wpisy `field2`–`field4` i `field6`–`field8` z czasem okna.
 - **Pełny wiersz** z bieżącym stanem: `field1` akumulator [mV], `field2` RSSI [dBm], `field3` znalezione
-  czujniki, `field4` błędne odczyty, `field5` próbki w buforze, `field6`
+  czujniki, `field4` błędne odczyty, `field5` temperatura płytki [°C], `field6`
   próbki utracone, `field7` licznik nieudanych wysyłek, `field8` licznik
-  wybudzeń, `status` = `fw=… wake=… power=… capacity=… mah=… rt=… up=… ms=… lan=… tb=…`.
+  wybudzeń, `status` = `fw=… wake=… power=… capacity=… mah=… rt=… up=… ms=… lan=… tb=… buf=…`.
   `capacity` to pojemność baterii [mAh], `mah` zużycie [mAh/dzień], `rt`
   orientacyjny czas pracy [dni] (nieznane `mah`/`rt` są pomijane).
   `up` i `ms` to skonfigurowane `upload_s` i `measure_s` [s], bez mnożnika
   economy; `lan=1` oznacza włączone `lan_wake`, `tb=1` skonfigurowany TalkBack
-  (`talkback_id != 0`). Status ma najwyżej 255 znaków.
+  (`talkback_id != 0`), `buf` to próbki czekające w buforze (do 0.4.6 były
+  w `field5`). Status ma najwyżej 255 znaków.
 
 Okno bez połączenia z Wi-Fi też zostawia wpis, bez siły sygnału.
 Bufor mieści 96 napięć i 48 okien. Zanim się przepełni (przy domyślnych

@@ -15,6 +15,7 @@ import {
   pointStats,
   segments,
   devicePercentFeed,
+  boardTempOf,
 } from '../lib/feed.js';
 import { formatTemp } from '../lib/temp.js';
 import { formatDuration } from '../lib/format.js';
@@ -73,19 +74,29 @@ export function HistoryCard({
   const [hidden, setHidden] = useState(() => new Set());
   const [batteryUnits, setBatteryUnits] = useState('pct');
   const [wifiUnits, setWifiUnits] = useState('pct');
-  const activeView = onView && hasDiag && ['battery', 'wifi'].includes(view) ? view : 'temperature';
+  const activeView = onView && hasDiag && ['battery', 'wifi', 'board'].includes(view) ? view : 'temperature';
   const temperature = activeView === 'temperature';
-  const pct = (activeView === 'battery' ? batteryUnits : wifiUnits) === 'pct';
+  const board = activeView === 'board';
+  const pct = !board && (activeView === 'battery' ? batteryUnits : wifiUnits) === 'pct';
   const device = useMemo(() => {
     const volts = {
       entries: (diag?.entries || []).map((e) => ({
         ...e,
-        values: [e.values[0] === null ? null : e.values[0] / 1000, e.values[1]],
+        values: [e.values[0] === null ? null : e.values[0] / 1000, e.values[1], boardTempOf(e)],
       })),
     };
     return pct ? devicePercentFeed(volts) : volts;
   }, [diag, pct]);
-  const deviceLabel = t(activeView === 'battery' ? 'overview.battery' : pct ? 'hist.signalQuality' : 'hist.signal');
+  const deviceLabel = t(
+    board
+      ? 'power.boardTemp'
+      : activeView === 'battery'
+        ? 'overview.battery'
+        : pct
+          ? 'hist.signalQuality'
+          : 'hist.signal',
+  );
+  const deviceIndex = { battery: 0, wifi: 1, board: 2 }[activeView];
   const toggle = (i) => {
     const n = new Set(hidden);
     if (n.has(i)) n.delete(i);
@@ -101,7 +112,7 @@ export function HistoryCard({
         <div class="history-controls">
           {onView && (
             <div class="seg history-views" role="tablist" aria-label={t('dash.historyView')}>
-              {['temperature', 'battery', 'wifi'].map((v) => {
+              {['temperature', 'battery', 'wifi', 'board'].map((v) => {
                 const disabled = v !== 'temperature' && !hasDiag;
                 return (
                   <button
@@ -147,7 +158,7 @@ export function HistoryCard({
             ) : null,
           )}
         </div>
-      ) : (
+      ) : board ? null : (
         <div class="history-units">
           <div class="seg" role="tablist" aria-label={deviceLabel + ': ' + t('hist.units')}>
             {[
@@ -172,8 +183,8 @@ export function HistoryCard({
       <LineChart
         key={activeView + (temperature ? '' : pct ? '-pct' : '-raw')}
         lang={lang}
-        unit={temperature ? '°C' : pct ? '%' : activeView === 'battery' ? 'V' : 'dBm'}
-        digits={temperature ? 1 : pct || activeView === 'wifi' ? 0 : 2}
+        unit={temperature || board ? '°C' : pct ? '%' : activeView === 'battery' ? 'V' : 'dBm'}
+        digits={temperature || board ? 1 : pct || activeView === 'wifi' ? 0 : 2}
         domain={!temperature && pct ? [0, 100] : undefined}
         start={now - RANGES[range]}
         end={now}
@@ -193,8 +204,8 @@ export function HistoryCard({
                 {
                   key: activeView,
                   label: deviceLabel,
-                  color: activeView === 'battery' ? COLORS[0] : COLORS[4],
-                  segments: segments(device, activeView === 'battery' ? 0 : 1, diag ? gapThreshold(diag) * 8 : 0, true),
+                  color: board ? COLORS[2] : activeView === 'battery' ? COLORS[0] : COLORS[4],
+                  segments: segments(device, deviceIndex, diag ? gapThreshold(diag) * 8 : 0, true),
                 },
               ]
         }

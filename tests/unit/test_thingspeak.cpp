@@ -210,7 +210,6 @@ TEST(ThingSpeak, DiagBulkMergesBufferedPointsByTime) {
   p.rssi = -94;
   p.sensorsFound = 8;
   p.sensorErrors = 1;
-  p.buffered = 4;
   p.dropped = 300;
   p.uploadFailures = 70000;
   p.wakeCount = 1234;
@@ -222,6 +221,7 @@ TEST(ThingSpeak, DiagBulkMergesBufferedPointsByTime) {
   gm::DiagValues d = {};
   d.batteryMv = 3880;
   d.rssi = -87;
+  d.boardTempCenti = 370;
   d.status = "fw=x";
   char out[2048];
   const uint32_t now = t0 + 1800;
@@ -233,13 +233,13 @@ TEST(ThingSpeak, DiagBulkMergesBufferedPointsByTime) {
       "{\"created_at\":\"2023-11-14 22:13:20 +0000\",\"field1\":3900},"
       "{\"created_at\":\"2023-11-14 22:13:25 "
       "+0000\",\"field2\":-94,\"field3\":8,"
-      "\"field4\":1,\"field5\":4,\"field6\":300,\"field7\":70000,"
+      "\"field4\":1,\"field6\":300,\"field7\":70000,"
       "\"field8\":1234},"
       "{\"created_at\":\"2023-11-14 22:28:20 +0000\",\"field1\":3890},"
       "{\"created_at\":\"2023-11-14 22:30:00 +0000\",\"field3\":8,\"field4\":1,"
-      "\"field5\":4,\"field6\":300,\"field7\":70000,\"field8\":1234},"
+      "\"field6\":300,\"field7\":70000,\"field8\":1234},"
       "{\"created_at\":\"2023-11-14 22:43:20 +0000\",\"field1\":3880,"
-      "\"field2\":-87,\"field3\":0,\"field4\":0,\"field5\":0,\"field6\":0,"
+      "\"field2\":-87,\"field3\":0,\"field4\":0,\"field5\":3.70,\"field6\":0,"
       "\"field7\":0,\"field8\":0,\"status\":\"fw=x\"}]}");
 }
 
@@ -253,13 +253,14 @@ TEST(ThingSpeak, DiagBulkFullBuffersFit) {
     gm::BatteryPoint b = {};
     b.epoch = t0 + i * 900;
     b.mv = 4186;
+    b.setBoardTemp(-1234);
     st.battPush(b);
   }
   for (uint32_t i = 0; i < gm::kDiagCapacity; ++i) {
     gm::DiagPoint p = {};
     p.epoch = t0 + i * 1800 + 5;
     p.rssi = -127;
-    p.sensorsFound = p.sensorErrors = p.buffered = 255;
+    p.sensorsFound = p.sensorErrors = 255;
     p.dropped = p.uploadFailures = p.wakeCount = 4294967295u;
     st.diagPush(p);
   }
@@ -298,4 +299,39 @@ TEST(ThingSpeak, DiagBulkKeepsPointsAfterBackwardClockCorrection) {
   EXPECT_NE(body.find("\"field8\":5"), std::string::npos) << body;
   // Sensors unknown: omitted, not 0 (only the current row has field3).
   EXPECT_EQ(body.find("\"field3\""), body.rfind("\"field3\"")) << body;
+}
+
+TEST(ThingSpeak, DiagBulkBatteryRowsCarryBoardTemperature) {
+  static gm::RetainedState st;
+  st.init();
+  const int temps[] = {370, 0, -50, -1005};
+  gm::BatteryPoint b = {};
+  b.epoch = 1700000000u;
+  b.mv = 3900;
+  st.battPush(b);  // unknown: omitted
+  for (int c : temps) {
+    b.epoch += 900;
+    b.setBoardTemp(static_cast<int16_t>(c));
+    st.battPush(b);
+  }
+  gm::DiagValues d = {};
+  d.boardTempCenti = gm::kNoBoardTemp;
+  char out[2048];
+  ASSERT_TRUE(gm::tsBuildDiagBulk(st, d, "DIAGKEY000000001", b.epoch + 900, 0,
+                                  out, sizeof(out)));
+  const std::string body(out);
+  EXPECT_NE(body.find("22:13:20 +0000\",\"field1\":3900}"), std::string::npos)
+      << body;
+  for (const char* v : {"3.70", "0.00", "-0.50", "-10.05"}) {
+    EXPECT_NE(body.find(std::string("\"field1\":3900,\"field5\":") + v + "}"),
+              std::string::npos)
+        << v << body;
+  }
+  // The current row does not know it either: 4 values only.
+  size_t n = 0;
+  for (size_t at = body.find("field5"); at != std::string::npos;
+       at = body.find("field5", at + 1)) {
+    ++n;
+  }
+  EXPECT_EQ(n, 4u);
 }

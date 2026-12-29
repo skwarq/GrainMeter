@@ -120,3 +120,38 @@ test('battery-only rows keep the newest complete diagnostic, not older known con
   assert.deepEqual(latestDiag(feed).batteryRuntime, { mah_per_day: null, days: null });
   assert.equal(latestDiag(diag('mah=3.50 capacity=bad')).batteryRuntime.days, null);
 });
+
+test('portal overview: board temperature, including zero and below; hidden when unknown', () => {
+  for (const lang of ['pl', 'en']) {
+    globalThis.runtimeI18n = { t: (key, vars) => translate(lang, key, vars), lang };
+    const show = (board_temp_c) => {
+      globalThis.runtimeStatus = {
+        config_ok: true,
+        points: [],
+        power: { mode: 'normal', low_mv: 3650, crit_mv: 3500, board_temp_c },
+      };
+      return text(Overview({}));
+    };
+    const label = translate(lang, 'power.boardTemp');
+    assert.ok(show(3.7).includes(label));
+    assert.match(show(3.7), /3\.7 °C/);
+    assert.match(show(0), /0\.0 °C/);
+    assert.match(show(-4.25), /-4\.[23] °C/);
+    assert.ok(!show(null).includes(label));
+  }
+});
+
+test('dashboard device card shows the board temperature when reported', () => {
+  const t = (k, p) => translate('pl', k, p);
+  const render = (field5) =>
+    text(
+      DeviceCard({
+        diag: parseFeed({ feeds: [{ created_at: '2026-11-26T12:00:00Z', field1: 3840, field5 }] }),
+        t,
+        now: Date.parse('2026-11-26T12:00:00Z'),
+        range: '7d',
+      }),
+    );
+  assert.match(render('-0.50'), /Temperatura płytki -0\.5 °C/);
+  assert.ok(!render(null).includes('Temperatura płytki'));
+});

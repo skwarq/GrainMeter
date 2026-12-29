@@ -5,7 +5,7 @@
 // measuring point 1..8 [degC], missing value = field absent/null (never 0),
 // status = "seq=123 p3:crc_error p5:missing".
 // Diagnostic channel: field1 battery mV, 2 RSSI dBm, 3 sensors found,
-// 4 sensor errors, 5 buffered samples, 6 dropped, 7 upload failures,
+// 4 sensor errors, 5 board temperature (see boardTempOf), 6 dropped, 7 upload failures,
 // 8 wake count; status = "fw=0.1.1 wake=timer power=normal".
 
 import { batteryPercent, batteryRuntimeDays } from './battery.js';
@@ -289,16 +289,27 @@ export function thingSpeakTime(ms) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
 }
 
+/**
+ * Board temperature of a diagnostic row (or null). Firmware up to 0.4.6 sent
+ * the buffered samples in field5, but never in battery-only rows; newer full
+ * rows carry the samples as buf= in the status.
+ */
+export function boardTempOf(e) {
+  const batteryOnly = e.values[0] !== null && e.values[2] === null && !e.kv.fw;
+  return batteryOnly || e.kv.buf !== undefined ? e.values[4] : null;
+}
+
 /** Latest diagnostic values from the diagnostic channel feed (or null). */
 export function latestDiag(feed) {
   const e = feed && feed.entries[last(feed)];
   if (!e) return null;
-  const [, , sensors, sensorErrors, buffered, dropped, uploadFailures, wakeCount] = e.values;
+  const [, , sensors, sensorErrors, field5, dropped, uploadFailures, wakeCount] = e.values;
   // Partial rows carry only the voltage or only the signal: take the newest
   // known value of each.
   const newest = (i) => feed.entries.findLast((row) => row.values[i] !== null)?.values[i] ?? null;
   const batteryMv = newest(0);
   const rssi = newest(1);
+  const boardTemp = boardTempOf(feed.entries.findLast((row) => boardTempOf(row) !== null) ?? e);
   // Partial rows arrive between complete diagnostics. Use the newest
   // complete row, even if it reports unknown consumption after a reset.
   let energy = e;
@@ -316,9 +327,10 @@ export function latestDiag(feed) {
     t: e.t,
     batteryMv,
     rssi,
+    boardTemp,
     sensors,
     sensorErrors,
-    buffered,
+    buffered: energy.kv.buf !== undefined ? toNumber(energy.kv.buf) : boardTempOf(e) === null ? field5 : null,
     dropped,
     uploadFailures,
     wakeCount,

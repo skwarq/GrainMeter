@@ -4,6 +4,19 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.4.7
+
+2026-12-29
+
+- Portal: temperatura płytki (z czujnika w procesorze, przy ostatnim pomiarze)
+  w kafelku Bateria i w Diagnostyce.
+- Dashboard: temperatura płytki w karcie Urządzenie i na wykresie historii
+  („Temp. płytki”). Idzie z każdym napięciem baterii w tym samym zbiorczym
+  żądaniu, bez dodatkowej wysyłki.
+- Kanał diagnostyczny: `field5` to teraz temperatura płytki [°C] zamiast
+  liczby próbek w buforze (ta jest w `status` pełnego wiersza jako `buf=…`).
+  Nazwę pola w ustawieniach kanału ThingSpeak trzeba zmienić samemu.
+
 ## 0.4.6
 
 2026-12-29

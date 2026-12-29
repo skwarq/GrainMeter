@@ -18,11 +18,24 @@ namespace gm {
 enum { kBufferCapacity = GM_BUFFER_CAPACITY };
 
 // Battery voltage at a measurement, waiting for the diagnostic channel.
+enum { kBoardTempOffset = 10000 };
 struct BatteryPoint {
   uint32_t epoch;  // UTC seconds; 0 = clock unknown at capture
   uint32_t monoS;  // monotonic seconds (time reconstruction)
   uint16_t mv;
-  uint16_t reserved;
+  // Board temperature [0.01 degC] + kBoardTempOffset, 0 = unknown (also in
+  // points stored by firmware that kept this field reserved).
+  uint16_t boardTempCode;
+
+  void setBoardTemp(int16_t centi) {
+    boardTempCode = centi > -kBoardTempOffset
+                        ? static_cast<uint16_t>(centi + kBoardTempOffset)
+                        : 0;
+  }
+  bool boardTemp(int* centi) const {
+    *centi = static_cast<int>(boardTempCode) - kBoardTempOffset;
+    return boardTempCode != 0;
+  }
 };
 
 // Device state in one upload window, waiting for the next write to the
@@ -38,7 +51,7 @@ struct DiagPoint {
   int8_t rssi;  // dBm, 0 = unknown
   uint8_t sensorsFound;
   uint8_t sensorErrors;
-  uint8_t buffered;
+  uint8_t reserved;
 };
 
 // Result of the diagnostic channel write in the last upload window.

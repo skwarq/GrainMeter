@@ -4,7 +4,7 @@ import { Card, Badge, Meter, Loading, Icon, KV, PageHead } from '../components/u
 import { SiloView, TempLegend } from '../components/SiloView.jsx';
 import { batteryPercent, batteryLevel, batteryForecastText, batteryRuntimeText } from '../lib/battery.js';
 import { formatDuration, formatClock, formatEpoch, rssiBars } from '../lib/format.js';
-import { pointState, formatTemp, tempColor, tempStats } from '../lib/temp.js';
+import { pointState, formatTemp, isTemp, tempColor, tempStats } from '../lib/temp.js';
 import { POINT_COUNT } from '../lib/silo.js';
 import { powerTone, updateTone } from '../lib/power.js';
 
@@ -179,6 +179,11 @@ export function Overview() {
             </p>
             <p class="small">{batteryForecastText(s.battery_forecast, t)}</p>
             <p class="small">{batteryRuntimeText(s.battery_runtime, t)}</p>
+            {s.power && isTemp(s.power.board_temp_c) && (
+              <p class="small" title={t('power.boardTempHint')}>
+                {t('power.boardTemp')}: <b>{formatTemp(s.power.board_temp_c)}</b>
+              </p>
+            )}
             {s.power && s.power.charging && <p class="small">{t('power.charging')}</p>}
             {s.power && (
               <p class="small">

@@ -43,12 +43,13 @@ bool tsBuildBulk(const RetainedState& st, size_t maxEntries,
                  const char* writeKey, uint32_t nowEpoch, uint32_t nowMonoS,
                  char* out, size_t cap, BulkInfo* info);
 
+enum { kNoBoardTemp = -32768 };
 struct DiagValues {
   int batteryMv;          // -1 = n/a (field omitted)
   int rssi;               // 0 = n/a
   uint32_t sensorsFound;  // kSensorsUnknown = n/a (field3, field4 omitted)
   uint32_t sensorErrors;
-  uint32_t buffered;
+  int boardTempCenti;  // kNoBoardTemp = n/a (field5 omitted)
   uint32_t dropped;
   uint32_t uploadFailures;
   uint32_t wakeCount;

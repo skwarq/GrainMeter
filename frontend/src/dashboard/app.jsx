@@ -7,6 +7,7 @@ import { SiloView, TempLegend } from '../components/SiloView.jsx';
 import { batteryPercent, batteryForecast, batteryForecastText, batteryRuntimeText } from '../lib/battery.js';
 import { formatDuration } from '../lib/format.js';
 import { RANGES, alerts as findAlerts, latestDiag, latestPoints } from '../lib/feed.js';
+import { formatTemp } from '../lib/temp.js';
 import { powerTone } from '../lib/power.js';
 import { latestWindowMs, predictWake } from '../lib/wake.js';
 import { loadDeviceSchedule } from '../lib/device-schedule.js';
@@ -22,7 +23,7 @@ const VIEW_KEY = 'gm.dashboard.historyView';
 function initialView() {
   try {
     const view = localStorage.getItem(VIEW_KEY);
-    if (['temperature', 'battery', 'wifi'].includes(view)) return view;
+    if (['temperature', 'battery', 'wifi', 'board'].includes(view)) return view;
   } catch {
     /* ignore */
   }
@@ -434,6 +435,7 @@ function DeviceCard({ diag, diagLast, error, t, now, range }) {
               {tOr(t, 'power.', d.power)}
             </Badge>,
           ],
+          d.boardTemp !== null && [t('power.boardTemp'), formatTemp(d.boardTemp)],
           ['Wi-Fi', d.rssi === null ? '—' : d.rssi + ' dBm'],
           [
             t('dash.sensors'),

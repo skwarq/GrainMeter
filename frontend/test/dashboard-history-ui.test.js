@@ -295,3 +295,39 @@ test('large chart tooltips show the selected units on touch and pointer movement
     f.cleanup();
   }
 });
+
+test('dashboard board temperature view draws field5 of the battery rows, without percent', () => {
+  for (const lang of ['pl', 'en']) {
+    const f = fixture(lang);
+    try {
+      const rows = [3.7, 0, -2.5].map((v, i) => ({
+        created_at: new Date(start + i * 900000).toISOString(),
+        field1: 3840,
+        field5: v,
+      }));
+      // A device state row in between (older firmware) has no temperature: the line goes on.
+      rows.splice(1, 0, { created_at: new Date(start + 5000).toISOString(), field2: -70, field3: 8, field5: 1 });
+      const tree = f.render(HistoryCard, {
+        feed,
+        diag: parseFeed({ feeds: rows }),
+        hasDiag: true,
+        range: '7d',
+        now: start + 7 * 86400000,
+        skipMissing: true,
+        onRange: () => {},
+        view: 'board',
+        onView: () => {},
+      });
+      const chart = nodes(tree).find((n) => n.type === LineChart);
+      assert.equal(chart.props.unit, '°C');
+      assert.equal(chart.props.domain, undefined);
+      assert.deepEqual(
+        chart.props.series[0].segments.map((s) => s.map((p) => p[1])),
+        [[3.7, 0, -2.5]],
+      );
+      assert.ok(!nodes(tree).some((n) => n.props?.class === 'history-units'));
+    } finally {
+      f.cleanup();
+    }
+  }
+});

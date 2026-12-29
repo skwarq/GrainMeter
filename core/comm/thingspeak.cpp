@@ -169,10 +169,11 @@ bool tsBuildDiag(const DiagValues& d, const char* writeKey, uint32_t nowEpoch,
   if (d.rssi != 0) {
     w.kv("field2", static_cast<int64_t>(d.rssi));
   }
-  w.kvu("field3", d.sensorsFound)
-      .kvu("field4", d.sensorErrors)
-      .kvu("field5", d.buffered)
-      .kvu("field6", d.dropped)
+  w.kvu("field3", d.sensorsFound).kvu("field4", d.sensorErrors);
+  if (d.boardTempCenti != kNoBoardTemp) {
+    w.key("field5").centi(d.boardTempCenti);
+  }
+  w.kvu("field6", d.dropped)
       .kvu("field7", d.uploadFailures)
       .kvu("field8", d.wakeCount)
       .kv("status", d.status != nullptr ? d.status : "")
@@ -191,8 +192,10 @@ static void writeDiagFields(JsonWriter& w, const DiagValues& d) {
   if (d.sensorsFound != kSensorsUnknown) {
     w.kvu("field3", d.sensorsFound).kvu("field4", d.sensorErrors);
   }
-  w.kvu("field5", d.buffered)
-      .kvu("field6", d.dropped)
+  if (d.boardTempCenti != kNoBoardTemp) {
+    w.key("field5").centi(d.boardTempCenti);
+  }
+  w.kvu("field6", d.dropped)
       .kvu("field7", d.uploadFailures)
       .kvu("field8", d.wakeCount);
   if (d.status != nullptr) {
@@ -235,17 +238,20 @@ bool tsBuildDiagBulk(const RetainedState& st, const DiagValues& now,
     DiagValues d;
     memset(&d, 0, sizeof(d));
     d.batteryMv = -1;
+    d.boardTempCenti = kNoBoardTemp;
     if (isDiag) {
       const DiagPoint& p = st.diagAt(di++);
       d.rssi = p.rssi;
       d.sensorsFound = p.sensorsFound;
       d.sensorErrors = p.sensorErrors;
-      d.buffered = p.buffered;
       d.dropped = p.dropped;
       d.uploadFailures = p.uploadFailures;
       d.wakeCount = p.wakeCount;
     } else {
-      d.batteryMv = st.battAt(bi++).mv;
+      const BatteryPoint& p = st.battAt(bi++);
+      d.batteryMv = p.mv;
+      int centi = 0;
+      if (p.boardTemp(&centi)) d.boardTempCenti = centi;
     }
     // created_at must be unique: the same second, or a clock corrected
     // backwards, moves the point right after the previous one.
@@ -261,6 +267,9 @@ bool tsBuildDiagBulk(const RetainedState& st, const DiagValues& now,
       writeDiagFields(w, d);
     } else {
       w.kv("field1", static_cast<int64_t>(d.batteryMv));
+      if (d.boardTempCenti != kNoBoardTemp) {
+        w.key("field5").centi(d.boardTempCenti);
+      }
     }
     w.endObject();
   }

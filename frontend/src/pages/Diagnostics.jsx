@@ -259,6 +259,11 @@ export function Diagnostics() {
                 ),
               ],
               [t('overview.battery'), typeof d.battery_mv === 'number' ? d.battery_mv + ' mV' : '—'],
+              d.power &&
+                isTemp(d.power.board_temp_c) && [
+                  t('power.boardTemp'),
+                  `${formatTemp(d.power.board_temp_c)} (${t('power.boardTempHint')})`,
+                ],
               d.power && [
                 t('power.mode'),
                 <span key="pm">

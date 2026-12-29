@@ -255,8 +255,9 @@ const MeasureReport& GrainMeter::measure(bool store) {
       bp.epoch = m.epoch;
       bp.monoS = m.monoS;
       bp.mv = static_cast<uint16_t>(mv > 65535 ? 65535 : mv);
+      checkCharging(mv, m.monoS);  // reads the board temperature
+      if (st_->hasBoardTemp) bp.setBoardTemp(st_->boardTempCenti);
       st_->battPush(bp);
-      checkCharging(mv, m.monoS);
     }
     if (map_.size() == 0) {
       GM_LOGW(kTag, "no sensors mapped to points: sample not stored");
@@ -847,7 +848,7 @@ void GrainMeter::collectDiag(DiagValues* d) const {
       ++d->sensorErrors;
     }
   }
-  d->buffered = st_->count;
+  d->boardTempCenti = kNoBoardTemp;
   d->dropped = st_->droppedOverflow + st_->droppedNoTime;
   d->uploadFailures = st_->uploadFailCount;
   d->wakeCount = st_->wakeCount;
@@ -864,7 +865,6 @@ void GrainMeter::storeDiagPoint(uint32_t nowEpoch, uint32_t nowMono) {
   p.sensorsFound =
       static_cast<uint8_t>(d.sensorsFound > 255 ? 255 : d.sensorsFound);
   p.sensorErrors = static_cast<uint8_t>(d.sensorErrors);
-  p.buffered = static_cast<uint8_t>(d.buffered);
   p.dropped = d.dropped;
   p.uploadFailures = d.uploadFailures;
   p.wakeCount = d.wakeCount;
@@ -887,6 +887,16 @@ void GrainMeter::sendDiag(uint32_t nowEpoch, uint32_t nowMono) {
     L.diagResult = DiagFailed;
     recordError("diagnostic channel: status too large");
     return;
+  }
+  // "buf" also tells readers that field5 is the board temperature (firmware
+  // up to 0.4.6 sent the buffered samples there), so both go or none.
+  const size_t used = strlen(status);
+  const int added = snprintf(status + used, sizeof(status) - used, " buf=%u",
+                             static_cast<unsigned>(st_->count));
+  if (added < 0 || static_cast<size_t>(added) >= sizeof(status) - used) {
+    status[used] = '\0';
+  } else if (st_->hasBoardTemp) {
+    d.boardTempCenti = st_->boardTempCenti;
   }
   d.status = status;
   // Times reconstructed once stay fixed, so that a retry repeats the same

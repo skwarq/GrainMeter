@@ -297,6 +297,23 @@ test('latestDiag: buffered device state rows do not hide the full row', () => {
   assert.equal(d.rssi, -91);
 });
 
+test('board temperature is field5, except in rows of older firmware (buffered samples)', () => {
+  const feeds = [
+    { created_at: '2026-11-27T08:00:00Z', field1: '3800', field3: '8', field5: '3.70', status: 'fw=1.0 buf=2' },
+    { created_at: '2026-11-27T08:15:00Z', field1: '3790', field5: '-0.50' },
+  ];
+  const d = latestDiag(parseFeed({ feeds }));
+  assert.equal(d.boardTemp, -0.5);
+  assert.equal(d.firmware, '1.0');
+  assert.equal(d.buffered, 2);
+  const old = latestDiag(parseFeed({ feeds: [{ ...feeds[0], field5: '1', status: 'fw=0.4.6' }] }));
+  assert.equal(old.boardTemp, null);
+  assert.equal(old.buffered, 1);
+  // Device state row of 0.4.6: no voltage, field5 = buffered samples.
+  const state = { created_at: '2026-11-27T09:00:00Z', field2: '-90', field3: '8', field5: '1' };
+  assert.equal(latestDiag(parseFeed({ feeds: [state] })).boardTemp, null);
+});
+
 // Builds a GMH3 page: rows = [{t (s), c (centi for all points), mv, rssi, flags}]
 function gmh3(rows, next = 0, maxGap = 12600) {
   const buf = new ArrayBuffer(16 + rows.length * 24);
