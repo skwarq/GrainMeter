@@ -34,7 +34,9 @@ ReadStatus decodeScratchpad(const uint8_t sp[kScratchpadLen], int16_t* centi);
 // True when the scratchpad CRC is correct, whatever the temperature is.
 bool scratchpadTrusted(ReadStatus status);
 
-// STW-100 point number (TH == TL, 1..kMaxPoints), or 0 when untrusted.
+// STW-100 point number (1..kMaxPoints) from TH, or 0 when untrusted. TL must
+// be 1 (original probes) or equal TH (sensors programmed by hand); anything
+// else, like the DS18B20 factory bytes, is not a point number.
 uint8_t pointFromScratchpad(const uint8_t sp[kScratchpadLen]);
 
 // Reset + Skip ROM + Convert T for all devices. Returns presence.

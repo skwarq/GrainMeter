@@ -142,6 +142,25 @@ TEST_F(ThTlAutomap, MeasureAssignsNumberedSensors) {
   }
 }
 
+TEST_F(ThTlAutomap, MeasureAssignsFactoryProbe) {
+  // Bytes of an original 8-point probe, sensors in ROM order; TL is always 1.
+  const uint8_t th[] = {8, 6, 4, 3, 5, 7, 2, 1};
+  const gm::ScanReport scan = app->scan();
+  ASSERT_EQ(scan.search.found, 8u);
+  for (int i = 1; i <= 8; ++i) {
+    for (size_t j = 0; j < 8; ++j) {
+      if (deviceRom(i) == scan.roms[j]) {
+        ASSERT_TRUE(t.dev->probe().setPointNumber(i, th[j], 1));
+      }
+    }
+  }
+  app->measure(false);
+  for (size_t j = 0; j < 8; ++j) {
+    EXPECT_EQ(app->romMap().pointOf(scan.roms[j]), th[j]);
+  }
+  EXPECT_EQ(status().find("claimed by several sensors"), std::string::npos);
+}
+
 TEST_F(ThTlAutomap, ReplacementTakesPoint) {
   number(1, 2);
   ASSERT_TRUE(t.dev->probe().setPresent(2, false));
@@ -328,8 +347,28 @@ TEST_F(ThTlAutomap, MeasureReportsAlarmBytesOfEverySensor) {
   EXPECT_EQ(lineOf(3).find("TH="), std::string::npos) << out;
   EXPECT_EQ(app->romMap().pointOf(deviceRom(2)), 0);
 
-  const std::string text = status();
-  EXPECT_NE(text.find("\"th\":1,\"tl\":1"), std::string::npos) << text;
-  EXPECT_NE(text.find("\"th\":2,\"tl\":129"), std::string::npos) << text;
-  EXPECT_NE(text.find("\"th\":null,\"tl\":null"), std::string::npos) << text;
+  // Checked per sensor: points without a sensor also report null bytes.
+  const auto expectBytes = [](const std::string& json, int index,
+                              const std::string& bytes) {
+    char hex[17];
+    const std::string key = std::string("{\"rom\":\"") +
+                            gm::romToHex(deviceRom(index), hex, sizeof(hex)) +
+                            "\"";
+    const std::string pointKey = "\"point\":1," + key.substr(1);
+    const size_t from = json.find("\"measurement\":");
+    ASSERT_NE(from, std::string::npos);
+    const size_t pos = json.find(index == 1 ? pointKey : key, from);
+    ASSERT_NE(pos, std::string::npos) << hex;
+    const std::string object = json.substr(pos, json.find('}', pos) - pos);
+    EXPECT_NE(object.find(bytes), std::string::npos) << object;
+  };
+  char diag[16384];
+  gm::JsonWriter w(diag, sizeof(diag));
+  app->writeDiag(w);
+  ASSERT_TRUE(w.ok());
+  for (const std::string& json : {status(), std::string(diag)}) {
+    expectBytes(json, 1, "\"th\":1,\"tl\":1");
+    expectBytes(json, 2, "\"th\":2,\"tl\":129");
+    expectBytes(json, 3, "\"th\":null,\"tl\":null");
+  }
 }

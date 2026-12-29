@@ -4,6 +4,14 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## Nieopublikowane
+
+- Sonda: automatyczne przypisywanie działa z oryginalną sondą STW-100. Numer
+  punktu jest w bajcie TH, a TL ma wartość 1 we wszystkich czujnikach; dotąd
+  rozpoznawane były tylko czujniki z TH = TL, czyli z oryginalnej sondy sam
+  nr 1. Zapis TH = TL nadal działa. Istniejące przypisania się nie zmieniają.
+- Dokumentacja budowy oryginalnej sondy (`docs/stw100-onewire.md`).
+
 ## 0.4.5
 
 2026-12-29

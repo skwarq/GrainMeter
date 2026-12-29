@@ -74,7 +74,9 @@ uint8_t pointFromScratchpad(const uint8_t sp[kScratchpadLen]) {
   if (!scratchpadTrusted(decodeScratchpad(sp, &centi))) {
     return 0;
   }
-  return sp[2] == sp[3] && sp[2] >= 1 && sp[2] <= kMaxPoints ? sp[2] : 0;
+  const uint8_t th = sp[2];
+  const uint8_t tl = sp[3];
+  return (tl == 1 || tl == th) && th >= 1 && th <= kMaxPoints ? th : 0;
 }
 
 bool startConversionAll(OneWireBus& bus) {

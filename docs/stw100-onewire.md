@@ -8,7 +8,8 @@ o dowolnych adresach, temperaturach i bajtach scratchpada.
 ## Najważniejsze: numer punktu siedzi w czujniku
 
 **STW-100 przypisuje czujnik do punktu Pn na podstawie bajtów TH i TL scratchpada:
-TH = TL = n.** Sprawdzone dla n = 1…23.
+TH = TL = n.** Sprawdzone emulatorem dla n = 1…23. Oryginalna sonda ma inaczej:
+numer jest w TH, a TL = 1 (niżej).
 
 - Nowe DS18B20 mają fabrycznie TH = 0x4B, TL = 0x46. STW-100 je wykrywa (liczy w
   „sonda posiada N czujników”), ale nie przypisuje do żadnego punktu.
@@ -20,8 +21,37 @@ TH = TL = n.** Sprawdzone dla n = 1…23.
 - Wartość temperatury przy pierwszym odczycie (np. 85 °C po włączeniu) nie ma wpływu na
   przypisanie. Liczą się tylko TH/TL.
 
-GrainMeter korzysta z tej samej konwencji: czujnik z TH = TL = n (1…8) przypisuje
-automatycznie do punktu n (`docs/plans/thtl-automap.md`).
+GrainMeter bierze numer z TH i przypisuje czujnik automatycznie do punktu n (1…8), gdy
+TL = 1 (oryginalna sonda) albo TL = TH (czujnik zaprogramowany jak niżej). Wersje 0.4.4
+i 0.4.5 rozpoznawały tylko TH = TL, czyli z oryginalnej sondy sam czujnik nr 1.
+
+## Oryginalna sonda: jak jest zrobiona
+
+Odczytane 2026-12-29 z prawdziwej sondy 8-punktowej podłączonej do GrainMeter 0.4.5
+(`measure` pokazuje TH/TL każdego czujnika).
+
+| Cecha | Wartość |
+| --- | --- |
+| Czujniki | 8 × DS18B20 (rodzina 0x28) na jednej linii 1-Wire |
+| Numer punktu | **TH = 1…8**, każdy numer raz |
+| TL | **1 we wszystkich czujnikach** |
+| Rozdzielczość | 9 bitów, czyli krok 0,5 °C |
+| Czas konwersji | około 80 ms |
+| Zasilanie i przewody | osobne VCC: czarny VCC, niebieski GND, czerwony DATA, zielony niepodłączony ([wiring.md](wiring.md)) |
+
+- **Rozdzielczość** wynika z wartości co 0,5 °C i czasu konwersji (12 bitów to do 750 ms).
+  Samego bajtu konfiguracji nie odczytano.
+- **Kolejność adresów ROM nie ma związku z numerem.** Czujniki posortowane po ROM mają
+  numery 8, 6, 4, 3, 5, 7, 2, 1, więc przypisanie w kolejności ROM daje złe punkty.
+- **Temperatura też nie wskazuje kolejności.** Sąsiednie punkty różniły się o 0–0,5 °C, czyli
+  o jeden krok pomiaru, i ułożenie od najzimniejszego pomyliło 4 z 8 punktów.
+- **Znaczenie TL = 1** nie jest znane (może to być numer sondy). Zbadano jedną sondę.
+- **Nie sprawdzono**, który koniec sondy to punkt 1.
+
+W wersjach 0.4.4 i 0.4.5 nie używaj z tą sondą `automap`: czujniki 2–8 przypisze w kolejności
+ROM. Przypisz je ręcznie: `measure` (TH pokazuje od 0.4.5), a potem dla każdego czujnika
+`map <ROM> <TH> [wysokość_cm]`. Nowsze wersje przypisują je same przy pierwszym pomiarze,
+ale nie zmieniają punktów, które czujniki już mają.
 
 ## Jak zaprogramować czujnik dla STW-100
 
@@ -34,6 +64,10 @@ wtedy można użyć Skip ROM (`CC`) zamiast adresu. Przykład dla punktu 3:
 | 2. Sprawdzenie | reset, `CC BE`, odczyt 9 bajtów | bajty 2 i 3 = `03 03`, CRC poprawne |
 | 3. Utrwalenie w EEPROM | reset, `CC 48`, potem ≥ 10 ms linii w stanie wysokim | przy zasilaniu pasożytniczym silny pull-up na te 10 ms |
 | 4. Kontrola | odłącz zasilanie albo reset, `CC B8` (Recall), `CC BE` | bajty 2 i 3 nadal `03 03` |
+
+Przykład zapisuje TH = TL, bo to sprawdzono na STW-100; GrainMeter rozpoznaje oba zapisy.
+Zapis jak w oryginalnej sondzie (TH = n, TL = 1, 9 bitów) to `CC 4E 03 01 1F`; na czujniku
+zastępczym nie był sprawdzany.
 
 Z kilkoma czujnikami na raz: zamiast `CC` użyj `55` + 8 bajtów adresu ROM danego czujnika.
 Numery w sondzie muszą być unikalne. Kolejność punktów wynika z numerów, nie z adresów

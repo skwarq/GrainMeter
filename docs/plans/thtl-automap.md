@@ -2,6 +2,9 @@
 
 Stan: projekt do akceptacji, 2026-11-28.
 
+> Uwaga z 2026-12-29: oryginalna sonda ma TH = n i TL = 1, a nie TH = TL = n. Reguła w
+> programie została rozszerzona: numer jest w TH, gdy TL = 1 albo TL = TH. Szczegóły: `docs/stw100-onewire.md`.
+
 ## Po co
 
 Sondy do sterownika STW-100 mają w każdym DS18B20 zapisany numer punktu w bajtach

@@ -107,13 +107,29 @@ TEST(Ds18b20, PointFromScratchpadValid) {
   }
 }
 
-TEST(Ds18b20, PointFromScratchpadThNotEqualTl) {
+static uint8_t pointFromAlarmBytes(uint8_t th, uint8_t tl) {
   uint8_t sp[9];
   makeScratchpad(0x0191, sp);
-  sp[2] = 3;
-  sp[3] = 4;
+  sp[2] = th;
+  sp[3] = tl;
   sp[8] = gm::crc8Maxim(sp, 8);
-  EXPECT_EQ(gm::pointFromScratchpad(sp), 0);
+  return gm::pointFromScratchpad(sp);
+}
+
+TEST(Ds18b20, PointFromScratchpadFactoryProbe) {
+  // Read from an original STW-100 probe: TH = 1..8, TL = 1 everywhere.
+  for (uint8_t point = 1; point <= 8; ++point) {
+    EXPECT_EQ(pointFromAlarmBytes(point, 1), point);
+  }
+  EXPECT_EQ(pointFromAlarmBytes(0, 1), 0);
+  EXPECT_EQ(pointFromAlarmBytes(9, 1), 0);
+}
+
+TEST(Ds18b20, PointFromScratchpadUnknownTlIsZero) {
+  EXPECT_EQ(pointFromAlarmBytes(3, 4), 0);
+  EXPECT_EQ(pointFromAlarmBytes(3, 0), 0);
+  EXPECT_EQ(pointFromAlarmBytes(1, 3), 0);
+  EXPECT_EQ(pointFromAlarmBytes(3, 0x46), 0);
 }
 
 TEST(Ds18b20, PointFromScratchpadBadCrc) {
