@@ -115,8 +115,10 @@ seen), `result` (`never_checked`, `up_to_date`, `available`, `updated`,
 
 `measurement`: `mono_s`, `age_s`, `epoch`, `presence`, `conversion_ms`,
 `conversion_timeout`, `points[8]` (`point`, `rom`|null, `height_cm`|null,
-`status`, `temp_c`|null) and `unmapped[]` (`rom`, `family`, `family_name`,
-`status`, `temp_c`).
+`status`, `temp_c`|null, `th`|null, `tl`|null) and `unmapped[]` (`rom`,
+`family`, `family_name`, `status`, `temp_c`, `th`, `tl`). `th`/`tl` are the raw
+DS18B20 alarm bytes (0..255) that hold the point number in STW-100 probes;
+`null` when the scratchpad was not read correctly.
 
 Sensor `status` values: `ok`, `missing`, `crc_error`, `unsupported_family`,
 `power_on_value` (85 °C register value, conversion did not run), `bus_error`

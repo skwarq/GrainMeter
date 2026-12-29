@@ -4,6 +4,14 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.4.5
+
+2026-12-29
+
+- Diagnostyka sondy: `measure` w konsoli oraz pomiar w `/api/status`
+  i `/api/diag` pokazują surowe bajty TH/TL każdego czujnika (`th`, `tl`),
+  czyli miejsce, w którym sondy STW-100 trzymają numer punktu.
+
 ## 0.4.4
 
 2026-12-28

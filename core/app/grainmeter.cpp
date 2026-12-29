@@ -208,8 +208,10 @@ const MeasureReport& GrainMeter::measure(bool store) {
       r.status = ReadStatus::Missing;
     } else {
       uint8_t raw[kScratchpadLen] = {};
-      r.status =
-          readSensor(*p_.bus, r.rom, &r.centi, r.point == 0 ? raw : nullptr);
+      r.status = readSensor(*p_.bus, r.rom, &r.centi, raw);
+      r.alarmBytesValid = scratchpadTrusted(r.status);
+      r.th = raw[2];
+      r.tl = raw[3];
       if (r.point == 0) {
         const uint8_t point = pointFromScratchpad(raw);
         if (point != 0) {
@@ -1389,6 +1391,14 @@ static void writeTemp(JsonWriter& w, const char* key, ReadStatus st,
   }
 }
 
+static void writeAlarmBytes(JsonWriter& w, const SensorReading* r) {
+  if (r != nullptr && r->alarmBytesValid) {
+    w.kvu("th", r->th).kvu("tl", r->tl);
+  } else {
+    w.key("th").null().key("tl").null();
+  }
+}
+
 void GrainMeter::writeMeasure(JsonWriter& w) {
   w.key("measurement");
   if (!haveMeasure_) {
@@ -1414,6 +1424,7 @@ void GrainMeter::writeMeasure(JsonWriter& w) {
           .null()
           .kv("status", readStatusName(ReadStatus::NotMapped));
       w.key("temp_c").null();
+      writeAlarmBytes(w, nullptr);
     } else {
       char hex[kRomTextLen + 1];
       w.kv("rom", romToHex(e->rom, hex, sizeof(hex)));
@@ -1424,14 +1435,17 @@ void GrainMeter::writeMeasure(JsonWriter& w) {
       }
       ReadStatus st = ReadStatus::Missing;
       int16_t centi = 0;
+      const SensorReading* reading = nullptr;
       for (size_t i = 0; i < m.count; ++i) {
         if (m.readings[i].rom == e->rom) {
+          reading = &m.readings[i];
           st = m.readings[i].status;
           centi = m.readings[i].centi;
         }
       }
       w.kv("status", readStatusName(st));
       writeTemp(w, "temp_c", st, centi);
+      writeAlarmBytes(w, reading);
     }
     w.endObject();
   }
@@ -1451,6 +1465,7 @@ void GrainMeter::writeMeasure(JsonWriter& w) {
     w.kv("family_name", familyName(r.rom.family()))
         .kv("status", readStatusName(r.status));
     writeTemp(w, "temp_c", r.status, r.centi);
+    writeAlarmBytes(w, &r);
     w.endObject();
   }
   w.endArray().endObject();

@@ -64,11 +64,14 @@ ReadStatus decodeScratchpad(const uint8_t sp[kScratchpadLen], int16_t* centi) {
   return ReadStatus::Ok;
 }
 
+bool scratchpadTrusted(ReadStatus status) {
+  return status == ReadStatus::Ok || status == ReadStatus::PowerOnValue ||
+         status == ReadStatus::OutOfRange;
+}
+
 uint8_t pointFromScratchpad(const uint8_t sp[kScratchpadLen]) {
   int16_t centi = 0;
-  const ReadStatus status = decodeScratchpad(sp, &centi);
-  if (status != ReadStatus::Ok && status != ReadStatus::PowerOnValue &&
-      status != ReadStatus::OutOfRange) {
+  if (!scratchpadTrusted(decodeScratchpad(sp, &centi))) {
     return 0;
   }
   return sp[2] == sp[3] && sp[2] >= 1 && sp[2] <= kMaxPoints ? sp[2] : 0;

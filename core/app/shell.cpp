@@ -175,12 +175,17 @@ bool Shell::exec(const char* lineIn) {
       const SensorReading& r = m.readings[i];
       char hex[kRomTextLen + 1];
       romToHex(r.rom, hex, sizeof(hex));
+      char alarm[16] = "";
+      if (r.alarmBytesValid) {
+        snprintf(alarm, sizeof(alarm), "  TH=%02X TL=%02X", r.th, r.tl);
+      }
       if (r.status == ReadStatus::Ok) {
         const int a = r.centi < 0 ? -r.centi : r.centi;
-        printf("  point %u  %s  %s%d.%02d C\n", r.point, hex,
-               r.centi < 0 ? "-" : "", a / 100, a % 100);
+        printf("  point %u  %s  %s%d.%02d C%s\n", r.point, hex,
+               r.centi < 0 ? "-" : "", a / 100, a % 100, alarm);
       } else {
-        printf("  point %u  %s  %s\n", r.point, hex, readStatusName(r.status));
+        printf("  point %u  %s  %s%s\n", r.point, hex, readStatusName(r.status),
+               alarm);
       }
     }
   } else if (strcmp(cmd, "map") == 0) {

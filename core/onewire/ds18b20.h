@@ -31,6 +31,9 @@ enum { kScratchpadLen = 9, kConversionTimeMs12Bit = 750 };
 // honouring the resolution bits in the configuration register).
 ReadStatus decodeScratchpad(const uint8_t sp[kScratchpadLen], int16_t* centi);
 
+// True when the scratchpad CRC is correct, whatever the temperature is.
+bool scratchpadTrusted(ReadStatus status);
+
 // STW-100 point number (TH == TL, 1..kMaxPoints), or 0 when untrusted.
 uint8_t pointFromScratchpad(const uint8_t sp[kScratchpadLen]);
 

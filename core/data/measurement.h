@@ -20,6 +20,10 @@ struct SensorReading {
   ReadStatus status;
   int16_t centi;  // valid only when status == Ok
   uint8_t point;  // 1..kMaxPoints, 0 = not mapped
+  // Raw alarm bytes; multipoint probes keep the point number there.
+  bool alarmBytesValid;  // scratchpad CRC was correct
+  uint8_t th;
+  uint8_t tl;
 };
 
 struct ScanReport {

@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "app/shell.h"
 #include "support/test_device.h"
 
 namespace {
@@ -297,4 +298,38 @@ TEST_F(ThTlAutomap, MeasureUsesNoExtraBusTraffic) {
   EXPECT_EQ(bus.resets, resets);
   EXPECT_EQ(bus.writes, writes);
   EXPECT_EQ(bus.reads, reads);
+}
+
+TEST_F(ThTlAutomap, MeasureReportsAlarmBytesOfEverySensor) {
+  assign(1, 1, 120);
+  number(1, 1);
+  // Unequal bytes: no assignment, but the raw values must be visible.
+  ASSERT_TRUE(t.dev->probe().setPointNumber(2, 2, 0x81));
+  ASSERT_TRUE(t.dev->probe().injectCrc(3, 1));
+  std::string out;
+  gm::Shell shell(
+      *app,
+      [](void* ctx, const char* text) {
+        *static_cast<std::string*>(ctx) += text;
+      },
+      &out);
+  ASSERT_TRUE(shell.exec("measure"));
+  const auto lineOf = [&](int index) {
+    char hex[17];
+    const size_t pos =
+        out.find(gm::romToHex(deviceRom(index), hex, sizeof(hex)));
+    return pos == std::string::npos
+               ? std::string()
+               : out.substr(pos, out.find('\n', pos) - pos);
+  };
+  EXPECT_NE(lineOf(1).find("TH=01 TL=01"), std::string::npos) << out;
+  EXPECT_NE(lineOf(2).find("TH=02 TL=81"), std::string::npos) << out;
+  EXPECT_NE(lineOf(3).find("crc_error"), std::string::npos) << out;
+  EXPECT_EQ(lineOf(3).find("TH="), std::string::npos) << out;
+  EXPECT_EQ(app->romMap().pointOf(deviceRom(2)), 0);
+
+  const std::string text = status();
+  EXPECT_NE(text.find("\"th\":1,\"tl\":1"), std::string::npos) << text;
+  EXPECT_NE(text.find("\"th\":2,\"tl\":129"), std::string::npos) << text;
+  EXPECT_NE(text.find("\"th\":null,\"tl\":null"), std::string::npos) << text;
 }
