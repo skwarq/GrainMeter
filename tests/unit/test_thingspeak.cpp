@@ -192,33 +192,110 @@ TEST(ThingSpeak, DiagMessage) {
   EXPECT_NE(j.find("\"field8\":17"), std::string::npos);
 }
 
-TEST(ThingSpeak, DiagBulkBatteryPointsAndFullRow) {
+TEST(ThingSpeak, DiagBulkMergesBufferedPointsByTime) {
   static gm::RetainedState st;
   st.init();
-  gm::BatteryPoint p = {};
-  p.epoch = 1700000000u;
-  p.mv = 3900;
-  st.battPush(p);
-  p.epoch = 0;  // measured before the clock was known: reconstructed
-  p.monoS = 900;
-  p.mv = 3890;
-  st.battPush(p);
+  const uint32_t t0 = 1700000000u;
+  gm::BatteryPoint b = {};
+  b.epoch = t0;
+  b.mv = 3900;
+  st.battPush(b);
+  b.epoch = 0;  // measured before the clock was known: reconstructed
+  b.monoS = 900;
+  b.mv = 3890;
+  st.battPush(b);
+  gm::DiagPoint p = {};
+  p.epoch = t0 + 5;
+  p.monoS = 5;
+  p.rssi = -94;
+  p.sensorsFound = 8;
+  p.sensorErrors = 1;
+  p.buffered = 4;
+  p.dropped = 300;
+  p.uploadFailures = 70000;
+  p.wakeCount = 1234;
+  st.diagPush(p);
+  p.epoch = 0;
+  p.monoS = 1000;
+  p.rssi = 0;  // unknown: omitted
+  st.diagPush(p);
   gm::DiagValues d = {};
   d.batteryMv = 3880;
+  d.rssi = -87;
   d.status = "fw=x";
   char out[2048];
-  size_t points = 0;
-  ASSERT_TRUE(gm::tsBuildDiagBulk(st, &d, "DIAGKEY000000001", 1700003600u, 1800,
-                                  out, sizeof(out), &points));
-  EXPECT_EQ(points, 2u);
+  const uint32_t now = t0 + 1800;
+  ASSERT_TRUE(gm::tsBuildDiagBulk(st, d, "DIAGKEY000000001", now, 1800, out,
+                                  sizeof(out)));
+  EXPECT_STREQ(
+      out,
+      "{\"write_api_key\":\"DIAGKEY000000001\",\"updates\":["
+      "{\"created_at\":\"2023-11-14 22:13:20 +0000\",\"field1\":3900},"
+      "{\"created_at\":\"2023-11-14 22:13:25 "
+      "+0000\",\"field2\":-94,\"field3\":8,"
+      "\"field4\":1,\"field5\":4,\"field6\":300,\"field7\":70000,"
+      "\"field8\":1234},"
+      "{\"created_at\":\"2023-11-14 22:28:20 +0000\",\"field1\":3890},"
+      "{\"created_at\":\"2023-11-14 22:30:00 +0000\",\"field3\":8,\"field4\":1,"
+      "\"field5\":4,\"field6\":300,\"field7\":70000,\"field8\":1234},"
+      "{\"created_at\":\"2023-11-14 22:43:20 +0000\",\"field1\":3880,"
+      "\"field2\":-87,\"field3\":0,\"field4\":0,\"field5\":0,\"field6\":0,"
+      "\"field7\":0,\"field8\":0,\"status\":\"fw=x\"}]}");
+}
+
+// Worst case: both buffers full and long counters still fit the request
+// buffer of the application (24 KiB).
+TEST(ThingSpeak, DiagBulkFullBuffersFit) {
+  static gm::RetainedState st;
+  st.init();
+  const uint32_t t0 = 1700000000u;
+  for (uint32_t i = 0; i < gm::kBufferCapacity; ++i) {
+    gm::BatteryPoint b = {};
+    b.epoch = t0 + i * 900;
+    b.mv = 4186;
+    st.battPush(b);
+  }
+  for (uint32_t i = 0; i < gm::kDiagCapacity; ++i) {
+    gm::DiagPoint p = {};
+    p.epoch = t0 + i * 1800 + 5;
+    p.rssi = -127;
+    p.sensorsFound = p.sensorErrors = p.buffered = 255;
+    p.dropped = p.uploadFailures = p.wakeCount = 4294967295u;
+    st.diagPush(p);
+  }
+  const std::string status(255, 'x');
+  gm::DiagValues d = {4186,        -127,        255,         255,           255,
+                      4294967295u, 4294967295u, 4294967295u, status.c_str()};
+  static char out[24576];
+  EXPECT_TRUE(gm::tsBuildDiagBulk(st, d, "DIAGKEY000000001", t0 + 100000,
+                                  100000, out, sizeof(out)));
+}
+
+// A clock corrected backwards between two points must not lose the later one.
+TEST(ThingSpeak, DiagBulkKeepsPointsAfterBackwardClockCorrection) {
+  static gm::RetainedState st;
+  st.init();
+  const uint32_t t0 = 1700000000u;
+  gm::BatteryPoint b = {};
+  b.epoch = t0;
+  b.mv = 3900;
+  st.battPush(b);
+  b.epoch = t0 - 30;
+  b.mv = 3890;
+  st.battPush(b);
+  gm::DiagPoint p = {};
+  p.epoch = t0 - 30;  // same second as the measurement
+  p.sensorsFound = gm::kSensorsUnknown;
+  p.wakeCount = 5;
+  st.diagPush(p);
+  gm::DiagValues d = {};
+  char out[2048];
+  ASSERT_TRUE(gm::tsBuildDiagBulk(st, d, "DIAGKEY000000001", t0 + 100, 100, out,
+                                  sizeof(out)));
   const std::string body(out);
   EXPECT_NE(body.find("\"field1\":3900"), std::string::npos) << body;
-  // 1700003600 - (1800 - 900) = 1700002700 -> 2023-11-14 23:58:20 UTC
   EXPECT_NE(body.find("\"field1\":3890"), std::string::npos) << body;
-  EXPECT_NE(body.find("\"field3\""), std::string::npos);  // full row
-  ASSERT_TRUE(gm::tsBuildDiagBulk(st, nullptr, "DIAGKEY000000001", 1700003600u,
-                                  1800, out, sizeof(out), &points));
-  EXPECT_EQ(std::string(out).find("\"field3\""), std::string::npos);
-  st.battRemoveFront(points);
-  EXPECT_EQ(st.battCount, 0u);
+  EXPECT_NE(body.find("\"field8\":5"), std::string::npos) << body;
+  // Sensors unknown: omitted, not 0 (only the current row has field3).
+  EXPECT_EQ(body.find("\"field3\""), body.rfind("\"field3\"")) << body;
 }

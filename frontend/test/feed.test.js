@@ -267,6 +267,36 @@ test('latestDiag keeps wake configuration and power through battery-only rows', 
   assert.equal(d.talkback, false);
 });
 
+test('latestDiag keeps the last known signal and battery through partial rows', () => {
+  const rows = [
+    { created_at: '2026-11-27T08:00:00Z', field1: '3800', field2: '-94', field3: '8', status: 'fw=1.0' },
+    { created_at: '2026-11-27T08:15:00Z', field1: '3790' },
+    { created_at: '2026-11-27T09:00:00Z', field2: '-91' },
+    { created_at: '2026-11-27T09:15:00Z', field1: '3780' },
+  ];
+  const battery = latestDiag(parseFeed({ feeds: rows }));
+  assert.equal(battery.rssi, -91);
+  assert.equal(battery.batteryMv, 3780);
+  const signal = latestDiag(parseFeed({ feeds: rows.slice(0, 3) }));
+  assert.equal(signal.rssi, -91);
+  assert.equal(signal.batteryMv, 3790);
+});
+
+test('latestDiag: buffered device state rows do not hide the full row', () => {
+  const d = latestDiag(
+    parseFeed({
+      feeds: [
+        { created_at: '2026-11-27T08:00:00Z', field1: '3800', field3: '8', status: 'fw=1.0 power=economy up=3600' },
+        { created_at: '2026-11-27T09:00:00Z', field2: '-91', field3: '8', field8: '5' },
+      ],
+    }),
+  );
+  assert.equal(d.firmware, '1.0');
+  assert.equal(d.power, 'economy');
+  assert.equal(d.uploadS, 3600);
+  assert.equal(d.rssi, -91);
+});
+
 // Builds a GMH3 page: rows = [{t (s), c (centi for all points), mv, rssi, flags}]
 function gmh3(rows, next = 0, maxGap = 12600) {
   const buf = new ArrayBuffer(16 + rows.length * 24);

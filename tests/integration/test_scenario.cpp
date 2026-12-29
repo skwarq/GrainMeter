@@ -66,16 +66,18 @@ TEST(Scenario, ConfigureMeasureBufferUploadRecover) {
   EXPECT_TRUE(st.last.ok);
   EXPECT_EQ(st.droppedOverflow, 0u);
   // diagnostics channel: full row in the first window + once per
-  // diag_every_h (6 h) = 2; battery points of the measurements in between.
-  size_t fullRows = 0, batteryRows = 0;
+  // diag_every_h (6 h) = 2; battery points of the measurements and device
+  // state of the windows in between arrive with the second one.
+  size_t fullRows = 0, batteryRows = 0, stateRows = 0;
   for (const auto& e : t.dev->mock().entries(2002003)) {
     if (e.values.count("field3")) {
-      ++fullRows;
+      ++(e.values.count("field1") ? fullRows : stateRows);
     } else if (e.values.count("field1")) {
       ++batteryRows;
     }
   }
   EXPECT_EQ(fullRows, 2u);
+  EXPECT_GT(stateRows, 0u);
   EXPECT_GT(batteryRows, 20u);
   web.stop();
 }

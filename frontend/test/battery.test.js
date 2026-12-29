@@ -117,5 +117,7 @@ test('forecast: gaps, insufficient data, stable, charging and stale data', () =>
   assert.equal(forecast(full).state, 'charging');
   const p = series(48);
   assert.equal(batteryForecast(p, p.at(-1).t + 86400000).state, 'unknown');
+  // Economy mode writes the diagnostics every 8 h: still a live device.
+  assert.equal(batteryForecast(p, p.at(-1).t + 9 * 3600000).state, 'discharging');
   assert.equal(batteryForecast([], base).state, 'unknown');
 });

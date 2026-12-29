@@ -293,13 +293,18 @@ export function thingSpeakTime(ms) {
 export function latestDiag(feed) {
   const e = feed && feed.entries[last(feed)];
   if (!e) return null;
-  const [batteryMv, rssi, sensors, sensorErrors, buffered, dropped, uploadFailures, wakeCount] = e.values;
-  // Battery-only rows arrive between complete diagnostics. Use the newest
+  const [, , sensors, sensorErrors, buffered, dropped, uploadFailures, wakeCount] = e.values;
+  // Partial rows carry only the voltage or only the signal: take the newest
+  // known value of each.
+  const newest = (i) => feed.entries.findLast((row) => row.values[i] !== null)?.values[i] ?? null;
+  const batteryMv = newest(0);
+  const rssi = newest(1);
+  // Partial rows arrive between complete diagnostics. Use the newest
   // complete row, even if it reports unknown consumption after a reset.
   let energy = e;
   for (let i = last(feed); i >= 0; i--) {
     const row = feed.entries[i];
-    if (row.values[2] != null || Object.keys(row.kv).length) {
+    if (Object.keys(row.kv).length) {
       energy = row;
       break;
     }

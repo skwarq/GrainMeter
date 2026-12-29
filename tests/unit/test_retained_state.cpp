@@ -82,3 +82,18 @@ TEST_F(RetainedTest, RemoveAtWrapsAround) {
   EXPECT_EQ(st->count, gm::kBufferCapacity - 1);
   EXPECT_EQ(st->at(1).seq, keep);
 }
+
+TEST_F(RetainedTest, DiagOverflowDropsOldest) {
+  for (int i = 0; i < gm::kDiagCapacity + 3; ++i) {
+    gm::DiagPoint p = {};
+    p.monoS = static_cast<uint32_t>(i);
+    p.rssi = -70;
+    st->diagPush(p);
+  }
+  EXPECT_EQ(st->diagCount, gm::kDiagCapacity);
+  EXPECT_EQ(st->diagAt(0).monoS, 3u);
+  st->diagClear();
+  EXPECT_EQ(st->diagCount, 0u);
+  st->seal();
+  EXPECT_TRUE(st->valid());
+}

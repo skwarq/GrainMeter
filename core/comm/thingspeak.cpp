@@ -188,48 +188,86 @@ static void writeDiagFields(JsonWriter& w, const DiagValues& d) {
   if (d.rssi != 0) {
     w.kv("field2", static_cast<int64_t>(d.rssi));
   }
-  w.kvu("field3", d.sensorsFound)
-      .kvu("field4", d.sensorErrors)
-      .kvu("field5", d.buffered)
+  if (d.sensorsFound != kSensorsUnknown) {
+    w.kvu("field3", d.sensorsFound).kvu("field4", d.sensorErrors);
+  }
+  w.kvu("field5", d.buffered)
       .kvu("field6", d.dropped)
       .kvu("field7", d.uploadFailures)
-      .kvu("field8", d.wakeCount)
-      .kv("status", d.status != nullptr ? d.status : "");
+      .kvu("field8", d.wakeCount);
+  if (d.status != nullptr) {
+    w.kv("status", d.status);
+  }
 }
 
-bool tsBuildDiagBulk(const RetainedState& st, const DiagValues* full,
+uint32_t tsPointEpoch(uint32_t epoch, uint32_t monoS, uint32_t nowEpoch,
+                      uint32_t nowMonoS) {
+  if (epoch != 0) return epoch;
+  if (nowEpoch != 0 && nowMonoS >= monoS && nowMonoS - monoS < nowEpoch) {
+    return nowEpoch - (nowMonoS - monoS);
+  }
+  return 0;
+}
+
+bool tsBuildDiagBulk(const RetainedState& st, const DiagValues& now,
                      const char* writeKey, uint32_t nowEpoch, uint32_t nowMonoS,
-                     char* out, size_t cap, size_t* points) {
-  *points = 0;
+                     char* out, size_t cap) {
   JsonWriter w(out, cap);
   w.beginObject().kv("write_api_key", writeKey).key("updates").beginArray();
   char tbuf[kTsTimeBufLen];
   uint32_t prev = 0;
-  for (size_t i = 0; i < st.battCount; ++i) {
-    const BatteryPoint& p = st.battAt(i);
-    uint32_t ts = p.epoch;
-    if (ts == 0 && nowEpoch != 0 && nowMonoS >= p.monoS &&
-        nowMonoS - p.monoS < nowEpoch) {
-      ts = nowEpoch - (nowMonoS - p.monoS);
+  size_t bi = 0;
+  size_t di = 0;
+  while (bi < st.battCount || di < st.diagCount) {  // merged by time
+    uint32_t battTs = 0;
+    uint32_t diagTs = 0;
+    if (bi < st.battCount) {
+      const BatteryPoint& p = st.battAt(bi);
+      battTs = tsPointEpoch(p.epoch, p.monoS, nowEpoch, nowMonoS);
     }
-    ++*points;  // consumed even when skipped (no time): never sendable
-    // The full row carries the current voltage; created_at must be unique.
-    if (ts == 0 || ts <= prev || (full != nullptr && ts + 1 >= nowEpoch)) {
+    if (di < st.diagCount) {
+      const DiagPoint& p = st.diagAt(di);
+      diagTs = tsPointEpoch(p.epoch, p.monoS, nowEpoch, nowMonoS);
+    }
+    const bool isDiag =
+        di < st.diagCount && (bi >= st.battCount || diagTs < battTs);
+    uint32_t ts = isDiag ? diagTs : battTs;
+    DiagValues d;
+    memset(&d, 0, sizeof(d));
+    d.batteryMv = -1;
+    if (isDiag) {
+      const DiagPoint& p = st.diagAt(di++);
+      d.rssi = p.rssi;
+      d.sensorsFound = p.sensorsFound;
+      d.sensorErrors = p.sensorErrors;
+      d.buffered = p.buffered;
+      d.dropped = p.dropped;
+      d.uploadFailures = p.uploadFailures;
+      d.wakeCount = p.wakeCount;
+    } else {
+      d.batteryMv = st.battAt(bi++).mv;
+    }
+    // created_at must be unique: the same second, or a clock corrected
+    // backwards, moves the point right after the previous one.
+    if (ts != 0 && ts <= prev) ts = prev + 1;
+    // The last row carries the current voltage.
+    if (ts == 0 || ts + 1 >= nowEpoch) {
       continue;
     }
     prev = ts;
     tsFormatTime(ts, tbuf, sizeof(tbuf));
-    w.beginObject()
-        .kv("created_at", tbuf)
-        .kv("field1", static_cast<int64_t>(p.mv))
-        .endObject();
-  }
-  if (full != nullptr) {
-    tsFormatTime(nowEpoch, tbuf, sizeof(tbuf));
     w.beginObject().kv("created_at", tbuf);
-    writeDiagFields(w, *full);
+    if (isDiag) {
+      writeDiagFields(w, d);
+    } else {
+      w.kv("field1", static_cast<int64_t>(d.batteryMv));
+    }
     w.endObject();
   }
+  tsFormatTime(nowEpoch, tbuf, sizeof(tbuf));
+  w.beginObject().kv("created_at", tbuf);
+  writeDiagFields(w, now);
+  w.endObject();
   w.endArray().endObject();
   return w.ok();
 }

@@ -375,12 +375,15 @@ Kanał główny: `field1..field8` = temperatury punktów 1–8 [°C],
 
 Kanał diagnostyczny (8 pól zajętych przez temperatury, więc osobny kanał):
 
+Płytka zbiera te dane w pamięci RTC, a wysyła je **jednym żądaniem co
+`diag_every_h` godzin** (domyślnie 6, 0 = w każdym oknie), żeby oszczędzać
+baterię. Temperatury idą w każdym oknie. Jedno żądanie zawiera:
+
 - **Napięcie akumulatora z każdego pomiaru** (także bez sondy i bez
-  zmapowanych czujników) czeka w buforze RTC jak temperatury i trafia
-  zbiorczo w każdym oknie wysyłki jako osobne wpisy `field1` [mV] z czasem
-  pomiaru – na ThingSpeak powstaje pełny wykres i statystyka baterii.
-- **Pełny wiersz** co `diag_every_h` godzin (domyślnie 6, 0 = w każdym
-  oknie): `field1` akumulator [mV], `field2` RSSI [dBm], `field3` znalezione
+  zmapowanych czujników): osobne wpisy `field1` [mV] z czasem pomiaru.
+- **Stan urządzenia z każdego okna wysyłki** (domyślnie co godzinę): osobne
+  wpisy `field2`–`field8` z czasem okna.
+- **Pełny wiersz** z bieżącym stanem: `field1` akumulator [mV], `field2` RSSI [dBm], `field3` znalezione
   czujniki, `field4` błędne odczyty, `field5` próbki w buforze, `field6`
   próbki utracone, `field7` licznik nieudanych wysyłek, `field8` licznik
   wybudzeń, `status` = `fw=… wake=… power=… capacity=… mah=… rt=… up=… ms=… lan=… tb=…`.
@@ -389,6 +392,11 @@ Kanał diagnostyczny (8 pól zajętych przez temperatury, więc osobny kanał):
   `up` i `ms` to skonfigurowane `upload_s` i `measure_s` [s], bez mnożnika
   economy; `lan=1` oznacza włączone `lan_wake`, `tb=1` skonfigurowany TalkBack
   (`talkback_id != 0`). Status ma najwyżej 255 znaków.
+
+Okno bez połączenia z Wi-Fi też zostawia wpis, bez siły sygnału.
+Bufor mieści 96 napięć i 48 okien. Zanim się przepełni (przy domyślnych
+okresach po ok. 19 godzinach), dane idą wcześniej, niż wynika z `diag_every_h`.
+Po nieudanej wysyłce dane zostają i idą w następnym oknie.
 
 Dashboard (karta **Wybudzenie**) liczy z tego najbliższe okna wysyłki, czyli
 moment, w którym działa wybudzenie z LAN (`make lan-console`) i przez MQTT
@@ -399,7 +407,7 @@ bierze interwały zapamiętane w przeglądarce przy ostatnim połączeniu przez
 `remote.html` (ta sama domena; portal lokalny z adresu płytki tego nie umie).
 
 Wynik w `last_upload.diag` (status, portal → Wysyłka): `sent`, `failed`,
-`not_due` (nic do wysłania w tym oknie) albo `not_configured`.
+`not_due` (dane czekają na termin `diag_every_h`) albo `not_configured`.
 
 ### Bufor, duplikaty, przepełnienie, zasilanie
 

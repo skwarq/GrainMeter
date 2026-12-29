@@ -447,6 +447,9 @@ const LastUpload& GrainMeter::upload(bool alarmWindow) {
     ++st_->uploadFailCount;
     char msg[96];
     snprintf(msg, sizeof(msg), "network: %s", err);
+    if (diagConfigured()) {
+      storeDiagPoint(p_.clock->epoch(), p_.clock->monoS());
+    }
     finishUpload(false, -1, msg);
     return L;
   }
@@ -458,10 +461,11 @@ const LastUpload& GrainMeter::upload(bool alarmWindow) {
   const bool timeOk = synchronizeTime();
   if (!timeOk && !p_.clock->wallValid()) {
     pollTalkback();
-    p_.http->endSession();
-    p_.net->disconnect();
     // A heartbeat window without samples has nothing to fail with.
     if (st_->count > 0) ++st_->uploadFailCount;
+    if (diagConfigured()) storeDiagPoint(0, p_.clock->monoS());
+    p_.http->endSession();
+    p_.net->disconnect();
     finishUpload(false, -1,
                  st_->count > 0 ? "time sync failed; samples kept"
                                 : "time sync failed (no samples)");
@@ -525,12 +529,13 @@ const LastUpload& GrainMeter::upload(bool alarmWindow) {
     }
   }
 
-  if (cfg_.diagChannelId == 0 || cfg_.diagWriteKey[0] == '\0') {
+  if (!diagConfigured()) {
     L.diagResult = DiagNotConfigured;
-  } else if (st_->battCount > 0 || diagDue(nowMono)) {
-    sendDiag(nowEpoch, nowMono, diagDue(nowMono));
   } else {
+    // One request per diag_every_h; the state of the other windows waits.
     L.diagResult = DiagNotDue;
+    if (diagDue(nowMono)) sendDiag(nowEpoch, nowMono);
+    if (!L.diagOk) storeDiagPoint(nowEpoch, nowMono);
   }
   // With a remote session waiting, the manifest check (a second TLS
   // handshake, ~6 s) waits for the next window: the user is waiting.
@@ -700,8 +705,19 @@ void GrainMeter::writeRemote(JsonWriter& w) {
       .endObject();
 }
 
+bool GrainMeter::diagConfigured() const {
+  return cfg_.diagChannelId != 0 && cfg_.diagWriteKey[0] != '\0';
+}
+
 bool GrainMeter::diagDue(uint32_t nowMono) const {
   if (cfg_.diagEveryH == 0 || !st_->hasDiag || nowMono < st_->lastDiagMonoS) {
+    return true;
+  }
+  // Send early rather than lose points: room for one economy window or a few
+  // failed normal ones.
+  const uint32_t spare = (cfg_.samplesPerUpload() + 1) * kEconomyUploadFactor;
+  if (st_->battCount + spare > kBufferCapacity ||
+      st_->diagCount + kEconomyUploadFactor >= kDiagCapacity) {
     return true;
   }
   return nowMono - st_->lastDiagMonoS + 60u >= cfg_.diagEveryH * 3600u;
@@ -818,23 +834,48 @@ bool GrainMeter::updateCheckDue(uint32_t nowMono) const {
   return nowMono - st_->lastUpdateCheckMonoS + 60u >= cfg_.updateCheckH * 3600u;
 }
 
-void GrainMeter::sendDiag(uint32_t nowEpoch, uint32_t nowMono, bool full) {
-  LastUpload& L = st_->last;
-  DiagValues d;
-  d.batteryMv = p_.sys->batteryMv();
-  d.rssi = p_.net->rssi();
-  d.sensorsFound = static_cast<uint32_t>(scan_.search.found);
-  d.sensorErrors = 0;
+void GrainMeter::collectDiag(DiagValues* d) const {
+  memset(d, 0, sizeof(*d));
+  d->batteryMv = p_.sys->batteryMv();
+  d->rssi = p_.net->rssi();  // 0 without a connection
+  // A window in a wake without a measurement knows nothing about sensors.
+  d->sensorsFound = haveMeasure_ ? static_cast<uint32_t>(scan_.search.found)
+                                 : static_cast<uint32_t>(kSensorsUnknown);
   for (size_t i = 0; i < meas_.count; ++i) {
     if (meas_.readings[i].point != 0 &&
         meas_.readings[i].status != ReadStatus::Ok) {
-      ++d.sensorErrors;
+      ++d->sensorErrors;
     }
   }
-  d.buffered = st_->count;
-  d.dropped = st_->droppedOverflow + st_->droppedNoTime;
-  d.uploadFailures = st_->uploadFailCount;
-  d.wakeCount = st_->wakeCount;
+  d->buffered = st_->count;
+  d->dropped = st_->droppedOverflow + st_->droppedNoTime;
+  d->uploadFailures = st_->uploadFailCount;
+  d->wakeCount = st_->wakeCount;
+}
+
+void GrainMeter::storeDiagPoint(uint32_t nowEpoch, uint32_t nowMono) {
+  DiagValues d;
+  collectDiag(&d);
+  DiagPoint p;
+  memset(&p, 0, sizeof(p));
+  p.epoch = nowEpoch;
+  p.monoS = nowMono;
+  p.rssi = static_cast<int8_t>(d.rssi < -127 ? -127 : d.rssi > 0 ? 0 : d.rssi);
+  p.sensorsFound =
+      static_cast<uint8_t>(d.sensorsFound > 255 ? 255 : d.sensorsFound);
+  p.sensorErrors = static_cast<uint8_t>(d.sensorErrors);
+  p.buffered = static_cast<uint8_t>(d.buffered);
+  p.dropped = d.dropped;
+  p.uploadFailures = d.uploadFailures;
+  p.wakeCount = d.wakeCount;
+  st_->diagPush(p);
+  st_->seal();
+}
+
+void GrainMeter::sendDiag(uint32_t nowEpoch, uint32_t nowMono) {
+  LastUpload& L = st_->last;
+  DiagValues d;
+  collectDiag(&d);
   char status[256];
   const int32_t mah = p_.sys->batteryMahPerDayCenti();
   if (!tsFormatDiagStatus(
@@ -848,11 +889,21 @@ void GrainMeter::sendDiag(uint32_t nowEpoch, uint32_t nowMono, bool full) {
     return;
   }
   d.status = status;
+  // Times reconstructed once stay fixed, so that a retry repeats the same
+  // created_at even when the clock is corrected in between.
+  for (size_t i = 0; i < st_->battCount; ++i) {
+    BatteryPoint& p = st_->battAt(i);
+    p.epoch = tsPointEpoch(p.epoch, p.monoS, nowEpoch, nowMono);
+  }
+  for (size_t i = 0; i < st_->diagCount; ++i) {
+    DiagPoint& p = st_->diagAt(i);
+    p.epoch = tsPointEpoch(p.epoch, p.monoS, nowEpoch, nowMono);
+  }
+  st_->seal();
   char url[160];
-  size_t points = 0;
   if (!tsBulkUrl(cfg_.reportUrl, cfg_.diagChannelId, url, sizeof(url)) ||
-      !tsBuildDiagBulk(*st_, full ? &d : nullptr, cfg_.diagWriteKey, nowEpoch,
-                       nowMono, bodyBuf_, sizeof(bodyBuf_), &points)) {
+      !tsBuildDiagBulk(*st_, d, cfg_.diagWriteKey, nowEpoch, nowMono, bodyBuf_,
+                       sizeof(bodyBuf_))) {
     L.diagResult = DiagFailed;
     recordError("diagnostic channel: request too large");
     return;
@@ -868,11 +919,10 @@ void GrainMeter::sendDiag(uint32_t nowEpoch, uint32_t nowMono, bool full) {
                  : 0;
   L.diagResult = L.diagOk ? DiagSent : DiagFailed;
   if (L.diagOk) {
-    st_->battRemoveFront(points);
-    if (full) {
-      st_->hasDiag = 1;
-      st_->lastDiagMonoS = p_.clock->monoS();
-    }
+    st_->battRemoveFront(st_->battCount);
+    st_->diagClear();
+    st_->hasDiag = 1;
+    st_->lastDiagMonoS = L.monoS;  // window start: a slow window adds no drift
     st_->seal();
   } else {
     recordError("diagnostic channel: HTTP %d", res.status);

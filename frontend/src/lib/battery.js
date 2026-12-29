@@ -83,7 +83,12 @@ export function batteryRuntimeText(runtime, t) {
   });
 }
 
-/** Ordered {t: UTC milliseconds, batteryMv} points; same segment estimator as core. */
+// The diagnostic channel is written every 6 h, in economy mode every 8 h
+// (plus one failed window of 4 h).
+const STALE_S = 12 * 3600;
+
+/** Ordered {t: UTC milliseconds, batteryMv} points; same segment estimator as core.
+ * Unlike the device itself, the channel may lag by one diagnostic interval. */
 export function batteryForecast(points, nowMs, critMv = 3500) {
   const f = { state: 'unknown', days: null, slope_mv_per_day: 0, samples: 0 };
   const now = Math.floor(nowMs / 1000);
@@ -129,7 +134,7 @@ export function batteryForecast(points, nowMs, critMv = 3500) {
     }
     prev = p;
   }
-  if (f.samples < 4 || last - first < 86400 || now - last > 21600) return f;
+  if (f.samples < 4 || last - first < 86400 || now - last > STALE_S) return f;
   if (recent >= 43200 && charging > recent / 2) {
     f.state = 'charging';
     return f;

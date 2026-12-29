@@ -44,9 +44,9 @@ bool tsBuildBulk(const RetainedState& st, size_t maxEntries,
                  char* out, size_t cap, BulkInfo* info);
 
 struct DiagValues {
-  int batteryMv;  // -1 = n/a (field omitted)
-  int rssi;       // 0 = n/a
-  uint32_t sensorsFound;
+  int batteryMv;          // -1 = n/a (field omitted)
+  int rssi;               // 0 = n/a
+  uint32_t sensorsFound;  // kSensorsUnknown = n/a (field3, field4 omitted)
   uint32_t sensorErrors;
   uint32_t buffered;
   uint32_t dropped;
@@ -67,13 +67,17 @@ bool tsFormatDiagStatus(const char* firmware, const char* wake,
 bool tsBuildDiag(const DiagValues& d, const char* writeKey, uint32_t nowEpoch,
                  char* out, size_t cap);
 
-// Diagnostic channel in bulk: one entry per buffered battery point
-// (created_at = measurement time, field1 = mV) plus, when `full` is set, the
-// complete diagnostic row at nowEpoch. Points without a reconstructable time
-// are skipped. *points = battery entries written (the oldest ones).
-bool tsBuildDiagBulk(const RetainedState& st, const DiagValues* full,
+// UTC time of a buffered point; 0 = cannot be reconstructed.
+uint32_t tsPointEpoch(uint32_t epoch, uint32_t monoS, uint32_t nowEpoch,
+                      uint32_t nowMonoS);
+
+// Diagnostic channel in bulk, oldest first: the buffered battery points
+// (created_at = measurement time, field1 = mV) and device states (field2..8,
+// one per upload window), then the complete row `now` at nowEpoch. Points
+// without a reconstructable time are skipped.
+bool tsBuildDiagBulk(const RetainedState& st, const DiagValues& now,
                      const char* writeKey, uint32_t nowEpoch, uint32_t nowMonoS,
-                     char* out, size_t cap, size_t* points);
+                     char* out, size_t cap);
 
 // URL "<base>/channels/<id>/bulk_update.json"
 bool tsBulkUrl(const char* base, uint32_t channelId, char* out, size_t cap);

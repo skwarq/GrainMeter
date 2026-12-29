@@ -71,6 +71,8 @@ struct Ports {
   RemoteSessionPort* remote = nullptr;
 };
 
+struct DiagValues;
+
 // Application logic shared by the ESP32 firmware and the PC simulator.
 // Not thread-safe: platforms serialize access (one mutex on ESP32).
 class GrainMeter {
@@ -192,8 +194,12 @@ class GrainMeter {
   void writeRemoteUpdate(JsonWriter& w);
   bool diagDue(uint32_t nowMono) const;
   bool updateCheckDue(uint32_t nowMono) const;
-  // Battery points in bulk, plus the full diagnostic row when `full`.
-  void sendDiag(uint32_t nowEpoch, uint32_t nowMono, bool full);
+  bool diagConfigured() const;
+  void collectDiag(DiagValues* d) const;
+  // Keeps this window's device state for the next diagnostic write.
+  void storeDiagPoint(uint32_t nowEpoch, uint32_t nowMono);
+  // All buffered points plus the complete current row, in one request.
+  void sendDiag(uint32_t nowEpoch, uint32_t nowMono);
   bool timeSyncDue(uint32_t nowMono) const;
   // Updates the charging guess and raises the frost-charging warning.
   void checkCharging(int mv, uint32_t monoS);

@@ -22,7 +22,8 @@ bool RetainedState::valid() const {
   }
   if (head >= kBufferCapacity || count > kBufferCapacity ||
       alarm.count > kNotifySlots || battHead >= kBufferCapacity ||
-      battCount > kBufferCapacity) {
+      battCount > kBufferCapacity || diagHead >= kDiagCapacity ||
+      diagCount > kDiagCapacity) {
     return false;
   }
   const size_t len = offsetof(RetainedState, crc);
@@ -44,6 +45,20 @@ void RetainedState::battRemoveFront(size_t n) {
   if (n > battCount) n = battCount;
   battHead = static_cast<uint16_t>((battHead + n) % kBufferCapacity);
   battCount = static_cast<uint16_t>(battCount - n);
+}
+
+void RetainedState::diagPush(const DiagPoint& p) {
+  if (diagCount == kDiagCapacity) {
+    diagHead = static_cast<uint16_t>((diagHead + 1) % kDiagCapacity);
+    --diagCount;
+  }
+  diagAt(diagCount) = p;
+  ++diagCount;
+}
+
+void RetainedState::diagClear() {
+  diagHead = 0;
+  diagCount = 0;
 }
 
 Sample* RetainedState::push(const Sample& s) {

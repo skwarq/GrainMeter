@@ -10,6 +10,19 @@ informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
   punktu jest w bajcie TH, a TL ma wartość 1 we wszystkich czujnikach; dotąd
   rozpoznawane były tylko czujniki z TH = TL, czyli z oryginalnej sondy sam
   nr 1. Zapis TH = TL nadal działa. Istniejące przypisania się nie zmieniają.
+- Oszczędność baterii: cała diagnostyka idzie jednym żądaniem co
+  `diag_every_h` (domyślnie 6 godzin). Dotąd napięcie baterii wymagało
+  osobnego żądania w każdym oknie. Temperatury nadal idą co godzinę.
+- Siła sygnału, liczba czujników i liczniki są zapisywane w każdym oknie
+  wysyłki (domyślnie co godzinę), a nie raz na 6 godzin, więc wykres sygnału
+  jest gęstszy. Na dashboardzie bateria i sygnał odświeżają się teraz co
+  `diag_every_h`.
+- Dashboard: karta urządzenia pokazuje ostatnią znaną siłę sygnału także
+  wtedy, gdy najnowszy wpis zawiera samo napięcie baterii.
+- Pierwsze uruchomienie po aktualizacji czyści bufor RTC (nowy układ stanu):
+  przepadają najwyżej próbki, których jeszcze nie wysłano. Od nowa liczy się
+  też statystyka zużycia baterii, a sesja zdalna lub LAN, z której zlecono
+  aktualizację, nie wznowi się po restarcie. Sama instalacja działa normalnie.
 - Dokumentacja budowy oryginalnej sondy (`docs/stw100-onewire.md`).
 
 ## 0.4.5

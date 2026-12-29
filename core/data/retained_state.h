@@ -25,6 +25,22 @@ struct BatteryPoint {
   uint16_t reserved;
 };
 
+// Device state in one upload window, waiting for the next write to the
+// diagnostic channel. 48 points = 2 days of hourly windows.
+enum { kDiagCapacity = 48 };
+enum { kSensorsUnknown = 255 };  // DiagPoint::sensorsFound: not measured
+struct DiagPoint {
+  uint32_t epoch;  // UTC seconds; 0 = clock unknown at capture
+  uint32_t monoS;  // monotonic seconds (time reconstruction)
+  uint32_t dropped;
+  uint32_t uploadFailures;
+  uint32_t wakeCount;
+  int8_t rssi;  // dBm, 0 = unknown
+  uint8_t sensorsFound;
+  uint8_t sensorErrors;
+  uint8_t buffered;
+};
+
 // Result of the diagnostic channel write in the last upload window.
 enum DiagResult : uint8_t {
   DiagNotDue = 0,         // nothing to send this time
@@ -86,7 +102,7 @@ struct RetainedState {
   AlarmState alarm;
 
   // Battery voltage of every measurement (also without sensors), sent in
-  // bulk to the diagnostic channel (field1) in the next upload window.
+  // bulk to the diagnostic channel (field1) every diag_every_h.
   // Wall clock: last successful sync (SNTP or HTTP Date) and correction.
   uint8_t hasTimeSync;
   uint8_t timeSource;     // 1 SNTP, 2 HTTP Date
@@ -106,6 +122,12 @@ struct RetainedState {
   uint16_t battHead;
   uint16_t battCount;
   BatteryPoint batt[kBufferCapacity];
+
+  // Device state in every upload window, sent in bulk to the diagnostic
+  // channel together with the battery points, every diag_every_h.
+  uint16_t diagHead;
+  uint16_t diagCount;
+  DiagPoint diag[kDiagCapacity];
 
   // Remote usage: UTC day when known, otherwise a rolling monotonic day.
   uint32_t remoteUsedS;
@@ -144,6 +166,14 @@ struct RetainedState {
   void battPush(const BatteryPoint& p);
   // Removes the n oldest points.
   void battRemoveFront(size_t n);
+
+  DiagPoint& diagAt(size_t i) { return diag[(diagHead + i) % kDiagCapacity]; }
+  const DiagPoint& diagAt(size_t i) const {
+    return diag[(diagHead + i) % kDiagCapacity];
+  }
+  // Appends; when full the oldest point is dropped.
+  void diagPush(const DiagPoint& p);
+  void diagClear();
 };
 
 static const uint32_t kRetainedMagic = 0x474D5232u;  // "GMR2" (layout v2)

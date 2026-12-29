@@ -294,3 +294,144 @@ TEST(Upload, TalkbackHeartbeatAndDisabledPolling) {
   t.dev->tick();
   EXPECT_EQ(t.dev->http().talkbackCount(), 1u);
 }
+
+namespace {
+const uint32_t kDiag = 1000002;
+
+struct DiagRows {
+  size_t now = 0;      // complete rows (voltage + device state)
+  size_t windows = 0;  // device state of earlier windows
+  size_t battery = 0;  // voltage of single measurements
+  size_t total = 0;
+  std::set<std::string> times;
+};
+
+DiagRows diagRows(TestDevice& t) {
+  DiagRows r;
+  for (const auto& e : t.dev->mock().entries(kDiag)) {
+    const bool volts = e.values.count("field1") != 0;
+    const bool state = e.values.count("field3") != 0;
+    if (state) {
+      EXPECT_EQ(e.values.at("field2"), "-58");
+      EXPECT_EQ(e.values.at("field3"), "8");
+      EXPECT_TRUE(e.values.count("field8"));
+    }
+    ++(volts && state ? r.now : state ? r.windows : r.battery);
+    ++r.total;
+    r.times.insert(e.createdAt);
+  }
+  return r;
+}
+}  // namespace
+
+// The device state is noted in every window (hourly) but the diagnostic
+// channel gets one request per diag_every_h (6 h) with all of it.
+TEST(Upload, DiagnosticsCollectedHourlySentEverySixHours) {
+  TestDevice t("diag-bulk");
+  setup(t);
+  t.runFor(3600);
+  const DiagRows first = diagRows(t);
+  EXPECT_EQ(first.now, 1u);
+  t.runFor(5 * 3600);
+  EXPECT_EQ(diagRows(t).total, first.total);  // nothing sent in between
+  EXPECT_EQ(t.dev->app().state().last.diagResult, gm::DiagNotDue);
+  EXPECT_EQ(t.dev->app().state().diagCount, 5u);
+  EXPECT_TRUE(t.dev->app().state().last.ok);  // temperatures: every window
+
+  t.runFor(3600);
+  const DiagRows r = diagRows(t);
+  EXPECT_EQ(r.now, 2u);
+  EXPECT_EQ(r.windows, 5u);
+  EXPECT_EQ(r.battery, first.battery + 24u);  // every measurement of 6 h
+  EXPECT_EQ(r.times.size(), r.total);         // unique created_at
+  EXPECT_EQ(t.dev->app().state().diagCount, 0u);
+}
+
+TEST(Upload, DiagnosticPointsSurviveFailedWrite) {
+  TestDevice t("diag-retry");
+  setup(t);
+  t.runFor(6 * 3600);
+  t.dev->http().setLostResponse(true);
+  t.runFor(3600);  // due, stored by the server but not confirmed
+  EXPECT_EQ(t.dev->app().state().last.diagResult, gm::DiagFailed);
+  EXPECT_EQ(t.dev->app().state().diagCount, 6u);
+  EXPECT_GE(t.dev->app().state().battCount, 24u);
+  t.dev->http().setLostResponse(false);
+  t.runFor(3600);
+  EXPECT_EQ(t.dev->app().state().last.diagResult, gm::DiagSent);
+  EXPECT_EQ(t.dev->app().state().diagCount, 0u);
+  const DiagRows r = diagRows(t);
+  EXPECT_EQ(r.times.size(), r.total);
+}
+
+// A long diag_every_h must not lose battery points: the buffer holds a day.
+TEST(Upload, FullDiagnosticBufferIsSentEarly) {
+  TestDevice t("diag-early");
+  setup(t);
+  {
+    std::lock_guard<std::mutex> lock(t.dev->mutex());
+    const char* body = "diag_every_h=168";
+    char err[96] = "";
+    ASSERT_TRUE(t.dev->app().applyConfig(gm::Form(body, std::strlen(body)), err,
+                                         sizeof(err)))
+        << err;
+  }
+  t.runFor(49 * 3600);
+  const DiagRows r = diagRows(t);
+  EXPECT_GE(r.now, 3u);
+  EXPECT_LE(r.now, 4u);
+  const gm::RetainedState& st = t.dev->app().state();
+  // Every measurement is a battery row, a complete row or still waiting.
+  EXPECT_GE(r.battery + r.now + st.battCount, st.nextSeq - 1u);
+}
+
+// A window without a connection is a point too, with the signal unknown.
+TEST(Upload, FailedConnectionLeavesDiagnosticPoint) {
+  TestDevice t("diag-offline");
+  setup(t);
+  t.runFor(3600);
+  t.dev->network().setUp(false);
+  t.runFor(2 * 3600);
+  const gm::RetainedState& st = t.dev->app().state();
+  ASSERT_EQ(st.diagCount, 2u);
+  EXPECT_EQ(st.diagAt(1).rssi, 0);
+  EXPECT_EQ(st.diagAt(1).sensorsFound, 8u);
+  EXPECT_EQ(st.diagAt(1).uploadFailures, 2u);
+}
+
+// A window in a wake without a measurement does not know the sensors.
+TEST(Upload, WindowWithoutMeasurementReportsSensorsUnknown) {
+  TestDevice t("diag-nomeasure");
+  setup(t);
+  t.runFor(3600);
+  t.dev->restart("test");
+  std::lock_guard<std::mutex> lock(t.dev->mutex());
+  t.dev->app().upload();
+  const gm::RetainedState& st = t.dev->app().state();
+  ASSERT_GE(st.diagCount, 1u);
+  EXPECT_EQ(st.diagAt(st.diagCount - 1u).sensorsFound, gm::kSensorsUnknown);
+}
+
+// Early sending leaves room for failed windows and for economy mode.
+TEST(Upload, EarlyDiagnosticsSurviveFailedWindows) {
+  TestDevice t("diag-margin");
+  setup(t);
+  {
+    std::lock_guard<std::mutex> lock(t.dev->mutex());
+    const char* body = "diag_every_h=168";
+    char err[96] = "";
+    ASSERT_TRUE(t.dev->app().applyConfig(gm::Form(body, std::strlen(body)), err,
+                                         sizeof(err)))
+        << err;
+  }
+  t.runFor(3600);
+  size_t before = diagRows(t).now;
+  int hours = 0;
+  while (diagRows(t).now == before && hours < 30) {
+    t.runFor(3600);
+    ++hours;
+  }
+  // One hourly window is 4 points; at least 16 slots were free.
+  EXPECT_LE(hours * 4, gm::kBufferCapacity - 16);
+  EXPECT_GE(hours, 12);
+}
