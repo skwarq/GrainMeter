@@ -154,6 +154,19 @@ test('with two days of data whole days are compared, not two moments', () => {
   );
 });
 
+test('a warm front after overcast days is not self-heating', () => {
+  const front = feed(10 * 24, (h) => {
+    const amp = h < 48 ? 3 : 0.8;
+    const warm = 8 * Math.min(1, Math.max(0, (h - 168) / 36));
+    const v = Array.from({ length: 8 }, (_, i) =>
+      i < 4 ? 5 : 6 + (i === 4 ? 0.5 : 1) * (amp * Math.sin((h / 24) * 2 * Math.PI) + warm),
+    );
+    return Object.fromEntries(v.map((x, i) => ['field' + (i + 1), String(x)]));
+  });
+  const until = (h) => ({ ...front, entries: front.entries.slice(0, h + 1) });
+  for (let h = 168; h <= 240; h += 6) assert.deepEqual(kinds(until(h), { maxTemp: null, risePerDay: 3 }), [], `h=${h}`);
+});
+
 test('unknown grain level: every point is watched', () => {
   const f = feed(73, (h) => ({ field1: '5', field2: String(5 + h * 0.2) }));
   assert.deepEqual(kinds(f, { maxTemp: 25, risePerDay: 3 }), ['rising2']);

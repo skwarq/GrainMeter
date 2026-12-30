@@ -73,6 +73,16 @@ void notifyText(const Config& c, const NotifyEvent& e, char* out, size_t cap) {
              e.reason == 2 ? "critical" : "economy");
   } else if (e.type == NotifyClear) {
     snprintf(out, cap, "%s: alarm ustąpił (punkt %u).", c.deviceName, e.point);
+  } else if (e.centi == kHistoryMissing) {
+    snprintf(out, cap,
+             "%s: alarm punktu %u trwa, ale brak z niego danych. Sprawdź "
+             "czujnik.",
+             c.deviceName, e.point);
+  } else if (e.reason == AlarmRise && e.riseCenti == kHistoryMissing) {
+    snprintf(out, cap,
+             "%s: alarm wzrostu, punkt %u, trwa. Teraz %.1f °C, ale brakuje "
+             "danych do porównania dób.",
+             c.deviceName, e.point, e.centi / 100.0);
   } else if (e.reason == AlarmRise) {
     const uint32_t hours = c.alarmRiseH < 24 ? 24 : c.alarmRiseH;
     snprintf(out, cap,

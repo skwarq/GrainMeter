@@ -6,7 +6,16 @@ import { ALERT_DEFAULTS, AlertsCard, HistoryCard, PointTable } from '../componen
 import { FillNote, SiloView, TempLegend } from '../components/SiloView.jsx';
 import { batteryPercent, batteryForecast, batteryForecastText, batteryRuntimeText } from '../lib/battery.js';
 import { formatDuration } from '../lib/format.js';
-import { RANGES, WATCH_MS, alerts as findAlerts, feedSince, grainFill, latestDiag, latestPoints } from '../lib/feed.js';
+import {
+  DRAWN_MAX_AGE,
+  RANGES,
+  WATCH_LONG_MS,
+  alerts as findAlerts,
+  feedSince,
+  grainFill,
+  latestDiag,
+  latestPoints,
+} from '../lib/feed.js';
 import { formatTemp } from '../lib/temp.js';
 import { powerTone } from '../lib/power.js';
 import { latestWindowMs, predictWake } from '../lib/wake.js';
@@ -87,7 +96,7 @@ export function App() {
     const main = loadFeed({
       channelId: settings.channelId,
       readKey: settings.readKey,
-      startMs: Math.min(startMs, Date.now() - WATCH_MS),
+      startMs: Math.min(startMs, Date.now() - WATCH_LONG_MS),
     });
     const diag = settings.diagChannelId
       ? loadFeed({ channelId: settings.diagChannelId, readKey: settings.diagReadKey, startMs })
@@ -169,7 +178,8 @@ export function App() {
   const outside = [state.watch, state.mainLast].find((f) => f && f.entries.length > 0);
   const current = inRange ? feed : outside || feed;
   const watch = outside || current;
-  const fill = grainFill(watch);
+  const level = grainFill(watch, DRAWN_MAX_AGE);
+  const fill = level && now - level.t <= DRAWN_MAX_AGE ? level : null;
   const lastEntry = current && current.entries[current.entries.length - 1];
   const ageS = lastEntry ? Math.max(0, Math.round((now - lastEntry.t) / 1000)) : null;
   const future = lastEntry ? isFuture(lastEntry.t, now) : false;

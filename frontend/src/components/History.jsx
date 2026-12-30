@@ -6,12 +6,11 @@ import { Card } from './ui.jsx';
 import { LineChart } from './LineChart.jsx';
 import {
   FIELD_COUNT,
-  LEVEL_MAX_AGE,
   RANGES,
   alerts as findAlerts,
   change24h,
   gapThreshold,
-  grainFill,
+  grainExposure,
   hasData,
   latestPoints,
   pointStats,
@@ -221,7 +220,7 @@ export function HistoryCard({
 export function PointTable({ feed, watch = feed, settings, points }) {
   const { t } = useI18n();
   const latest = points || latestPoints(feed);
-  const fill = grainFill(watch, LEVEL_MAX_AGE);
+  const grain = grainExposure(watch);
   return (
     <table class="dash-table">
       <thead>
@@ -239,7 +238,7 @@ export function PointTable({ feed, watch = feed, settings, points }) {
           if (!hasData(feed, i) && p.status === 'not_mapped') return null;
           const s = pointStats(feed, i);
           const d = change24h(feed, i);
-          const { hot, rising } = pointWarning(watch, i, p.temp_c, settings, fill);
+          const { hot, rising } = pointWarning(watch, i, p.temp_c, settings, grain);
           return (
             <tr key={i}>
               <td class="pt" title={f.label || t('dash.point', { n: i + 1 })}>

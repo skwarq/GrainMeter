@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { dayStats } from '../src/lib/fill.js';
-import { alerts, grainFill as estimateFill, latestPoints, parseFeed } from '../src/lib/feed.js';
+import { DRAWN_MAX_AGE, alerts, grainFill as estimateFill, latestPoints, parseFeed } from '../src/lib/feed.js';
 import { fillY, markerLayout, SILO } from '../src/lib/silo.js';
 import { translate } from '../src/i18n/translate.js';
 
@@ -176,10 +176,16 @@ test('a missing sensor is skipped; heights give the order', () => {
   assert.deepEqual(pair(estimateFill(upsideDown)), [2, 1]);
 });
 
+test('a level older than the limit is not used', () => {
+  const feed = feedOf([0, 0, 0, 0, 0, 0, 0, 3], { hours: 14 * 24, quietAfter: 48 });
+  assert.ok(estimateFill(feed));
+  assert.equal(estimateFill(feed, DRAWN_MAX_AGE), null);
+});
+
 test('swing: up and down counts, one-way changes do not; 18 h of data needed', () => {
   const swingOf = (values) => {
     const feed = { entries: values.map((v, h) => ({ t: T0 + h * HOUR, values: [v] })) };
-    return dayStats(feed, 0, T0 + (values.length - 1) * HOUR, 3 * HOUR);
+    return dayStats(feed, 0, T0 + (values.length - 1) * HOUR, 3 * HOUR, 24 * HOUR, 18 * HOUR);
   };
   const hours = Array.from({ length: 25 }, (_, h) => h);
   assert.equal(swingOf(hours.map((h) => 5 + h / 4)).swing, 0);
@@ -188,7 +194,7 @@ test('swing: up and down counts, one-way changes do not; 18 h of data needed', (
   assert.equal(swingOf(hours.slice(0, 12)), null);
   // entries at the ends only: the gap between them is not data
   const gap = { entries: [0, 1, 2, 3, 4, 22, 23, 24].map((h) => ({ t: T0 + h * HOUR, values: [h] })) };
-  assert.equal(dayStats(gap, 0, T0 + 24 * HOUR, 3 * HOUR), null);
+  assert.equal(dayStats(gap, 0, T0 + 24 * HOUR, 3 * HOUR, 24 * HOUR, 18 * HOUR), null);
 });
 
 test('several damped points: the surface is at the lowest one', () => {

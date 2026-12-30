@@ -8,7 +8,7 @@
 // 4 sensor errors, 5 board temperature (see boardTempOf), 6 dropped, 7 upload failures,
 // 8 wake count; status = "fw=0.1.1 wake=timer power=normal".
 
-import { dayStats, estimateFill } from './fill.js';
+import { FILL, dayStats, estimateFill, exposedPoints } from './fill.js';
 import { batteryPercent, batteryRuntimeDays } from './battery.js';
 import { rssiPercent } from './format.js';
 
@@ -166,8 +166,8 @@ export function dailyTrend(feed, i, agoMs = 0) {
   if (!feed.entries.length) return null;
   const end = feed.entries[last(feed)].t - agoMs;
   const gap = gapThreshold(feed);
-  const now = dayStats(feed, i, end, gap);
-  const before = dayStats(feed, i, end - DAY, gap);
+  const now = dayStats(feed, i, end, gap, DAY, FILL.meanMinSpanMs);
+  const before = dayStats(feed, i, end - DAY, gap, DAY, FILL.meanMinSpanMs);
   return now && before ? now.mean - before.mean : null;
 }
 
@@ -180,11 +180,20 @@ export function typicalInterval(feed) {
   return d[Math.floor(d.length / 2)];
 }
 
-// Warnings do not use an older level: the silo may have been filled since.
-export const LEVEL_MAX_AGE = 3 * DAY;
+// Clear windows of this time are taken together for the warnings.
+const LEVEL_MAX_AGE = 3 * DAY;
+
+/** On overcast days the last clear day up to this age counts. */
+const LEVEL_OLDEST = 10 * DAY;
+
+/** The drawing may be older, but not from before the last filling. */
+export const DRAWN_MAX_AGE = 7 * DAY;
 
 /** History the warnings need: the oldest usable level and its 36 h window. */
 export const WATCH_MS = LEVEL_MAX_AGE + 2 * DAY;
+
+/** The same with the last clear day; too slow to load from the device. */
+export const WATCH_LONG_MS = LEVEL_OLDEST + 2 * DAY;
 
 /** Grain level from the feed (see fill.js), at most maxAgeMs old. */
 export const grainFill = (feed, maxAgeMs) =>
@@ -207,38 +216,56 @@ export function feedSince(feed, startMs) {
 // A point this much hotter than the air at the top is not just weather.
 const AIR_MARGIN = 3; // degC
 
+/** What the warnings need to know about the grain level; null = unknown. */
+export function grainExposure(feed) {
+  if (!feed.entries.length) return null;
+  const exposed = exposedPoints(feed, gapThreshold(feed), LEVEL_MAX_AGE, LEVEL_OLDEST);
+  return exposed && { ...exposed, fill: grainFill(feed, LEVEL_MAX_AGE), air: airChange(feed, exposed) };
+}
+
 /**
- * Which rules point i breaks now: {hot, rising, rise}. `fill` comes from
- * grainFill(): a point above the grain follows the weather, so there (and
- * at the surface) only what exceeds the change of the top point counts.
- * Unknown grain level (null) = every point is judged on its own.
+ * Change of the air: the top point or, while it has no data, the next exposed
+ * one that is not the lowest. The surface lags the air, so the larger change
+ * of now and half a day ago. null = unknown.
  */
-export function pointWarning(feed, i, value, settings, fill) {
+function airChange(feed, { top, points }) {
+  const list = [...points.values()];
+  const heights = list.every((p) => p.heightCm !== null);
+  list.sort((a, b) => (heights ? b.heightCm - a.heightCm : b.point - a.point));
+  const order = [top, ...list.slice(0, -1).map((p) => p.point)];
+  for (const p of order) {
+    const now = dailyTrend(feed, p - 1);
+    if (now === null) continue;
+    const earlier = dailyTrend(feed, p - 1, DAY / 2);
+    return Math.max(now, earlier === null ? now : earlier, 0);
+  }
+  return null;
+}
+
+/**
+ * Which rules point i breaks now: {hot, rising}. `grain` comes from
+ * grainExposure(): points above the grain and at its surface follow the
+ * weather, so only what exceeds the change of the air counts there.
+ */
+export function pointWarning(feed, i, value, settings, grain) {
   const { maxTemp, risePerDay } = settings;
   const rise = dailyTrend(feed, i);
   let hot = value !== null && value !== undefined && maxTemp !== null && maxTemp !== undefined && maxTemp !== '';
   hot = hot && value >= Number(maxTemp);
-  let weather = 0;
-  let compared = !!fill;
-  const k = fill ? fill.points.findIndex((p) => p.point === i + 1) : -1;
-  const surface = fill && fill.at && fill.at.point === i + 1;
-  const free = k >= 0 && k >= fill.points.indexOf(fill.above);
-  if (surface || free) {
-    const top = fill.points[fill.points.length - 1].point - 1;
-    const airTrend = dailyTrend(feed, top);
-    compared = airTrend !== null;
-    weather = Math.max(0, airTrend || 0);
-    const air = feed.entries[last(feed)].values[top];
-    if (free && air !== null && value < air + AIR_MARGIN) hot = false;
+  const fill = grain && grain.fill;
+  if (hot && fill && fill.points.slice(fill.points.indexOf(fill.above)).some((p) => p.point === i + 1)) {
+    const air = feed.entries[last(feed)].values[fill.points[fill.points.length - 1].point - 1];
+    if (air !== null && value < air + AIR_MARGIN) hot = false;
   }
-  let rising = !!risePerDay && rise !== null && rise - weather >= Number(risePerDay);
-  if (rising && !compared) {
-    // Without the level or the air the first sunny day looks like heating until the
-    // evening: wait until it is over the limit for half a day.
-    const earlier = dailyTrend(feed, i, DAY / 2);
-    rising = earlier !== null && earlier >= Number(risePerDay);
+  const limit = Number(risePerDay);
+  if (!limit || rise === null) return { hot, rising: false, rise };
+  if (grain && grain.air !== null) {
+    return { hot, rising: rise - (grain.points.has(i + 1) ? grain.air : 0) >= limit, rise };
   }
-  return { hot, rising, rise };
+  // Without the level or the air the first sunny day looks like heating until
+  // the evening: wait until it is over the limit for half a day.
+  const earlier = rise >= limit ? dailyTrend(feed, i, DAY / 2) : null;
+  return { hot, rising: earlier !== null && earlier >= limit, rise };
 }
 
 /**
@@ -250,7 +277,7 @@ export function alerts(feed, settings, now = Date.now()) {
   const out = [];
   const e = feed.entries[last(feed)];
   if (!e) return out;
-  const fill = grainFill(feed, LEVEL_MAX_AGE);
+  const grain = grainExposure(feed);
   const staleMs = (settings.staleMinutes || 0) * 60 * 1000;
   if (staleMs > 0 && now - e.t > staleMs) out.push({ kind: 'stale', value: Math.round((now - e.t) / 60000) });
   for (let i = 0; i < FIELD_COUNT; i++) {
@@ -261,7 +288,7 @@ export function alerts(feed, settings, now = Date.now()) {
       }
       continue;
     }
-    const w = pointWarning(feed, i, v, settings, fill);
+    const w = pointWarning(feed, i, v, settings, grain);
     if (w.hot) out.push({ kind: 'hot', point: i + 1, value: v });
     if (w.rising) out.push({ kind: 'rising', point: i + 1, value: w.rise });
   }

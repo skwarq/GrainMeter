@@ -41,8 +41,12 @@ struct AlarmState {
   uint8_t deliveredTypes;
   uint8_t powerMode;
   uint8_t count;
+  uint8_t riseMask;  // points whose rise alarm has not ended (was padding)
   NotifyEvent events[kNotifySlots];
 };
+// RetainedState survives an update only with an unchanged layout.
+static_assert(sizeof(AlarmState) == 52 + kNotifySlots * sizeof(NotifyEvent),
+              "AlarmState layout");
 void alarmEnqueue(AlarmState& a, const NotifyEvent& event);
 }  // namespace gm
 #endif

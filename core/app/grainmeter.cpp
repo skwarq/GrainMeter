@@ -1612,12 +1612,18 @@ void GrainMeter::writeAlarm(JsonWriter& w) {
       .beginObject()
       .kvb("active", a.active != 0)
       .kv("reason", alarmReasonName(a.reason))
-      .kvu("point", a.point)
-      .key("temp_c")
-      .centi(a.centi)
-      .key("rise_c")
-      .centi(a.riseCenti)
-      .kvu("start_epoch", a.startEpoch)
+      .kvu("point", a.point);
+  // The alarming point may have no data now.
+  const auto value = [&w](const char* key, int16_t centi) {
+    w.key(key);
+    if (centi == kHistoryMissing)
+      w.null();
+    else
+      w.centi(centi);
+  };
+  value("temp_c", a.centi);
+  value("rise_c", a.riseCenti);
+  w.kvu("start_epoch", a.startEpoch)
       .kvu("start_mono_s", a.startMonoS)
       .kvu("last_notify_mono_s", a.lastNotifyMonoS)
       .kvu("last_window_mono_s", a.lastWindowMonoS)

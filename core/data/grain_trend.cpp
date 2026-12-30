@@ -6,7 +6,12 @@
 namespace gm {
 namespace {
 
-const float kMinHours = 18.0f;
+const float kMinHours = 18.0f;  // of the swing window
+// A mean must cover nearly the whole day: a missing warm afternoon alone
+// would look like a colder day.
+const float kMeanMinHours = 22.0f;
+// Larger steps back in time are a corrected clock, not jitter.
+const uint32_t kClockStepS = 600;
 // The probe reads in 0.5 degC steps: with a smaller swing of the air one step
 // of a buried point would look like a damped swing.
 const float kMinAirSwing = 300.0f;  // centi degC
@@ -15,6 +20,8 @@ const float kSurfaceRatio = 0.25f;  // from here to kAirRatio: at the surface
 // A day and a half holds a whole rise and a whole fall at any time of day.
 const uint32_t kSwingWindowS = kDayS * 3 / 2;
 const uint32_t kLookBackStepS = kDayS / 2;
+// The top still follows the weather: more than two steps of the sensor.
+const float kAliveSwing = 100.0f;  // centi degC
 
 // Splits a day of history into stretches of constant temperature per point.
 class DayVisitor {
@@ -28,9 +35,11 @@ class DayVisitor {
 
   bool run(HistoryLog& history) {
     has_ = false;
+    clockStep_ = false;
     // start earlier: the state at the start of the day may be an older record
     const uint32_t start = from_ > maxGap_ ? from_ - maxGap_ : 0;
     if (!history.forEach(start, end_, visit, this)) return false;
+    if (clockStep_) return false;  // the hours overlap: no valid sums
     if (has_) stretch(end_);
     return true;
   }
@@ -42,6 +51,10 @@ class DayVisitor {
  private:
   static bool visit(void* ctx, const HistoryRecord& r) {
     DayVisitor& v = *static_cast<DayVisitor*>(ctx);
+    if (v.has_ && r.epoch + kClockStepS < v.last_.epoch) {
+      v.clockStep_ = true;
+      return false;
+    }
     if (v.has_) v.stretch(r.epoch);
     v.last_ = r;
     v.has_ = true;
@@ -64,6 +77,7 @@ class DayVisitor {
 
   uint32_t from_, end_, maxGap_;
   bool has_;
+  bool clockStep_ = false;
   HistoryRecord last_;
 };
 
@@ -72,7 +86,7 @@ class DayStats : public DayVisitor {
  public:
   DayStats(uint32_t end, uint32_t lengthS, uint32_t maxGapS)
       : DayVisitor(end, lengthS, maxGapS), s_() {}
-  bool enough(int p) const { return s_[p].hours >= kMinHours; }
+  float hours(int p) const { return s_[p].hours; }
   float mean(int p) const { return s_[p].sum / s_[p].hours; }
   // The smaller of the largest rise and the largest fall within the day. The
   // weather goes up and down; heating grain or a sensor that was just buried
@@ -99,14 +113,15 @@ class DayStats : public DayVisitor {
 };
 
 bool levelAt(HistoryLog& history, uint32_t end, uint32_t maxGapS,
-             const int16_t heightCm[kMaxPoints], GrainLevel* out) {
+             const int16_t heightCm[kMaxPoints], GrainLevel* out,
+             float* topSwing) {
   DayStats day(end, kSwingWindowS, maxGapS);
   if (!day.run(history)) return false;
   int order[kMaxPoints];
   int n = 0;
   bool heights = true;
   for (int p = 0; p < kMaxPoints; ++p) {
-    if (!day.enough(p)) continue;
+    if (day.hours(p) < kMinHours) continue;
     order[n++] = p;
     if (heightCm[p] < 0) heights = false;
   }
@@ -120,6 +135,7 @@ bool levelAt(HistoryLog& history, uint32_t end, uint32_t maxGapS,
     }
     order[k] = p;
   }
+  *topSwing = day.swing(order[n - 1]);
   float largest = 0;
   for (int i = 0; i < n; ++i) largest = fmaxf(largest, day.swing(order[i]));
   if (largest < kMinAirSwing) return false;
@@ -147,7 +163,7 @@ bool dailyMeans(HistoryLog& history, uint32_t end, uint32_t maxGapS,
   DayStats day(end, kDayS, maxGapS);
   if (!day.run(history)) return false;
   for (int p = 0; p < kMaxPoints; ++p) {
-    if (day.enough(p)) {
+    if (day.hours(p) >= kMeanMinHours) {
       out->centi[p] = static_cast<int16_t>(lroundf(day.mean(p)));
     }
   }
@@ -158,11 +174,33 @@ bool grainLevel(HistoryLog& history, uint32_t end, uint32_t maxGapS,
                 const int16_t heightCm[kMaxPoints], GrainLevel* out) {
   *out = GrainLevel();
   if (!history.available()) return false;
+  // While the weather warms, a damped point rises almost without a fall and
+  // looks buried. So what was exposed in any clear window stays exposed.
+  float alive = 0;
   for (uint32_t back = 0; back <= kLevelMaxAgeS && end > back + kDayS;
        back += kLookBackStepS) {
-    if (levelAt(history, end - back, maxGapS, heightCm, out)) return true;
+    GrainLevel one = GrainLevel();
+    float swing = 0;
+    if (levelAt(history, end - back, maxGapS, heightCm, &one, &swing)) {
+      if (!out->known) out->top = one.top;
+      out->known = true;
+      out->exposed = static_cast<uint8_t>(out->exposed | one.exposed);
+    }
+    alive = fmaxf(alive, swing);
   }
-  return false;
+  // Overcast days: an older level counts while the top still moves with the
+  // weather. A top that went quiet may have been buried since.
+  for (uint32_t back = kLevelMaxAgeS + kDayS;
+       !out->known && alive >= kAliveSwing && back <= kLevelOldestS &&
+       end > back + kDayS;
+       back += kDayS) {
+    GrainLevel one = GrainLevel();
+    float swing = 0;
+    if (levelAt(history, end - back, maxGapS, heightCm, &one, &swing)) {
+      *out = one;
+    }
+  }
+  return out->known;
 }
 
 }  // namespace gm

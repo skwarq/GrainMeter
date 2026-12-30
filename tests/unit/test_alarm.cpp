@@ -230,6 +230,160 @@ TEST(Alarm, RiseEndsClearlyBelowTheThreshold) {
   EXPECT_FALSE(s.a.active);
   EXPECT_EQ(s.a.count, 2);  // one start, one end
 }
+TEST(Alarm, FailedSensorDoesNotMaskAnotherHeatingPoint) {
+  Silo s("alarm-mask");
+  s.run(5 * 24, [](int p, double h) {
+    return p == 2 ? 5 + h / 24 * 5 : p == 4 ? 5 + h / 24 * 3 : 5.0;
+  });
+  ASSERT_EQ(s.a.point, 2);
+  gm::MeasureReport m = s.last;
+  m.readings[1].status = gm::ReadStatus::CrcError;
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_EQ(s.a.point, 4);
+  // 4 cools down, 2 is still not comparable: the alarm stays
+  m.readings[3].point = 0;
+  gm::AlarmState reads = s.a;
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_TRUE(s.a.active);
+  EXPECT_EQ(s.a.point, 2);
+  // the values of point 4 are not passed off as those of point 2
+  EXPECT_EQ(s.a.centi, gm::kHistoryMissing);
+  EXPECT_EQ(s.a.riseCenti, gm::kHistoryMissing);
+  gm::NotifyEvent e = {};
+  e.reason = s.a.reason;
+  e.point = s.a.point;
+  e.centi = s.a.centi;
+  e.riseCenti = s.a.riseCenti;
+  char text[256];
+  gm::notifyText(s.cfg(), e, text, sizeof(text));
+  EXPECT_NE(std::string(text).find("punktu 2 trwa, ale brak"),
+            std::string::npos)
+      << text;
+  // 2 reads again but has no comparison: its own temperature is shown
+  m.readings[1].status = gm::ReadStatus::Ok;
+  m.epoch = 0;
+  gm::alarmEvaluate(reads, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_EQ(reads.point, 2);
+  EXPECT_EQ(reads.centi, m.readings[1].centi);
+  EXPECT_EQ(reads.riseCenti, gm::kHistoryMissing);
+  e.centi = reads.centi;
+  gm::notifyText(s.cfg(), e, text, sizeof(text));
+  EXPECT_NE(std::string(text).find("Teraz 30.0"), std::string::npos) << text;
+}
+TEST(Alarm, FailedHotPointDoesNotTakeOverAnotherTemperature) {
+  gm::Config c = config();
+  c.alarmTempCenti = 3000;
+  gm::AlarmState a = {};
+  gm::HistoryLog h;
+  auto m = reading(3100);
+  m.count = 2;
+  m.readings[1] = m.readings[0];
+  m.readings[1].point = 2;
+  m.readings[1].centi = 3500;
+  gm::alarmEvaluate(a, c, m, h, 3600, kNoHeights);
+  ASSERT_EQ(a.point, 2);
+  m.readings[1].centi = 2000;
+  m.readings[0].status = gm::ReadStatus::CrcError;
+  gm::alarmEvaluate(a, c, m, h, 3600, kNoHeights);
+  EXPECT_TRUE(a.active);
+  EXPECT_EQ(a.point, 1);
+  EXPECT_EQ(a.centi, gm::kHistoryMissing);
+}
+TEST(Alarm, NewHeatingPointIsReportedWhileAFailedOneHoldsTheAlarm) {
+  Silo s("alarm-fresh");
+  s.run(5 * 24, [](int p, double h) {
+    return p == 2 ? 5 + h / 24 * 5 : p == 4 ? 5 + h / 24 * 3 : 5.0;
+  });
+  ASSERT_EQ(s.a.point, 2);
+  s.a.riseMask = 1u << 1;  // 4 has not reached the limit until now
+  s.a.count = 0;
+  s.a.pendingWindow = 0;
+  gm::AlarmState both = s.a;
+  gm::MeasureReport m = s.last;
+  // 2 still reads: the alarm is known, 4 joins it quietly
+  gm::alarmEvaluate(both, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_EQ(both.count, 0);
+  m.readings[1].status = gm::ReadStatus::CrcError;
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  ASSERT_EQ(s.a.count, 1);
+  EXPECT_EQ(s.a.events[0].point, 4);
+  EXPECT_TRUE(s.a.pendingWindow);
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_EQ(s.a.count, 1);  // once
+}
+TEST(Alarm, WarmFrontAfterOvercastDaysIsNotHeating) {
+  Silo s("alarm-front");
+  // two clear days, five overcast ones with small swings, then +8 degC
+  s.run(10 * 24, [](int p, double h) {
+    if (p < 5) return 5.0;
+    const double amp = h < 48 ? 3 : 0.8;
+    const double front = 8 * std::min(1.0, std::max(0.0, (h - 168) / 36));
+    const double k = p == 5 ? 0.5 : 1;
+    return 6 + k * (amp * std::sin(h / 24 * 6.283185) + front);
+  });
+  EXPECT_FALSE(s.ever);
+}
+TEST(Alarm, SurfaceLaggingTheAirIsNotHeating) {
+  Silo s("alarm-lag");
+  s.cfg().alarmRiseH = 72;
+  double lag = 6;
+  s.run(12 * 24, [&lag](int p, double h) {
+    if (p < 5) return 5.0;
+    const double front = 9 * std::min(1.0, std::max(0.0, (h - 168) / 48)) -
+                         6 * std::min(1.0, std::max(0.0, (h - 230) / 24));
+    const double air = 6 + 3 * std::sin(h / 24 * 6.283185) + front;
+    if (p == 5) {
+      lag += (air - lag) * 0.25 / 15;
+      return 0.35 * air + 0.65 * lag;
+    }
+    return air;
+  });
+  EXPECT_FALSE(s.ever);
+}
+TEST(Alarm, MissingComparisonDoesNotEndTheAlarm) {
+  Silo s("alarm-nocompare");
+  s.run(5 * 24, [](int p, double h) { return p == 2 ? 5 + h / 24 * 5 : 5.0; });
+  ASSERT_TRUE(s.a.active);
+  gm::MeasureReport m = s.last;
+  m.epoch = 0;  // clock lost
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_TRUE(s.a.active);
+  m.epoch = s.last.epoch + 12 * 3600;  // half a day without data
+  gm::alarmEvaluate(s.a, s.cfg(), m, s.log(), Silo::kGap, s.heights());
+  EXPECT_TRUE(s.a.active);
+  EXPECT_EQ(s.a.count, 1);
+}
+TEST(Alarm, LowerEndThresholdIsOnlyForTheAlarmingPoint) {
+  Silo s("alarm-per-point");
+  // 2 heats for two days and stops; 4 drifts by 1.7 degC a day all the time
+  s.run(6 * 24, [](int p, double h) {
+    return p == 2   ? 5 + std::min(h, 72.0) / 24 * 4
+           : p == 4 ? 5 + h / 24 * 1.7
+                    : 5.0;
+  });
+  EXPECT_TRUE(s.ever);
+  EXPECT_FALSE(s.a.active);
+}
+TEST(GrainTrend, PartialDayAndClockStepsGiveNoMean) {
+  Silo s("trend-gaps");
+  const auto add = [&s](uint32_t t, int16_t v) {
+    gm::HistoryRecord r = {};
+    r.epoch = Silo::kStart + t;
+    for (auto& c : r.centi) c = v;
+    ASSERT_TRUE(s.log().append(r, 0));
+  };
+  for (uint32_t h = 0; h <= 24; ++h) add(h * 3600, h % 2 ? 1000 : 1100);
+  gm::DailyMeans mean;
+  ASSERT_TRUE(gm::dailyMeans(s.log(), Silo::kStart + 86400, Silo::kGap, &mean));
+  EXPECT_NEAR(mean.centi[0], 1050, 5);
+  // 19 of 24 hours: the missing ones may have been the warm ones
+  ASSERT_TRUE(
+      gm::dailyMeans(s.log(), Silo::kStart + 19 * 3600, Silo::kGap, &mean));
+  EXPECT_EQ(mean.centi[0], gm::kHistoryMissing);
+  add(15 * 3600, 2000);  // the clock went back by nine hours
+  EXPECT_FALSE(
+      gm::dailyMeans(s.log(), Silo::kStart + 86400, Silo::kGap, &mean));
+}
 TEST(GrainLevel, RealProbeFirstDay) {
   // First day of the original STW-100 in the maize silo, 2026-12-29/30.
   static const struct {

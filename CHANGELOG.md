@@ -4,6 +4,21 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.4.9
+
+2026-12-30
+
+- Alarm wzrostu: awaria czujnika nie zasłania już grzania w innym punkcie, a
+  brak danych do porównania nie kończy trwającego alarmu. Gdy alarm trzyma już
+  tylko punkt bez danych, nowy grzejący się punkt daje osobne powiadomienie.
+- Mniej fałszywych alarmów przy powierzchni zboża i przy nagłym ociepleniu po
+  pochmurnych dniach: poziom zboża bierze pod uwagę kilka ostatnich dni, a od
+  wzrostu odejmowana jest większa ze zmian powietrza (teraz i pół doby temu).
+- Średnia dobowa wymaga 22 godzin danych. Przestawiony wstecz zegar nie
+  zniekształca średnich.
+- Dashboard: poziom zboża na rysunku jest najwyżej sprzed 7 dni.
+- Zastępuje wersję 0.4.8, która nie została opublikowana do instalacji.
+
 ## 0.4.8
 
 2026-12-30

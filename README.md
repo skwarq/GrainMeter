@@ -931,20 +931,23 @@ W konfiguracji (portal lub `set <klucz> <wartość>`) ustaw `alarm_temp_c` (0–
 (1–72 h, domyślnie 24) określa, sprzed ilu godzin jest doba do porównania
 (poniżej 24 liczy się jak 24).
 
-Alarm wzrostu porównuje średnie z całych dób z historii lokalnej: ostatnią
-dobę z dobą wcześniejszą o `alarm_rise_h`. Słońce, noc i pojedyncze odczyty
-się w ten sposób znoszą. Gdy z danych widać poziom zboża (jak na rysunku w
-dashboardzie, z najnowszej rozstrzygającej doby, najwyżej sprzed 3 dni), od
-wzrostu punktów nad zbożem i na jego powierzchni odejmowany jest wzrost
-powietrza przy najwyższym punkcie. Przy nieznanym poziomie każdy punkt jest
-oceniany osobno, a wzrost musi się utrzymać przez pół doby. Ocena wymaga co najmniej 18 h danych w każdej z obu dób,
-więc zaczyna działać po ok. 2 dobach (przy `alarm_rise_h=72` po ok. 4), a
-szybkie grzanie wykrywa z opóźnieniem ok. doby. Alarm kończy się poniżej 3/4
-progu. Próg `alarm_temp_c` jest stały i dotyczy wszystkich punktów, także
-powietrza nad zbożem, które słońce potrafi mocno nagrzać.
-Próg temperatury ma histerezę 1 °C; błędny odczyt nie kasuje gorącego punktu.
-Ocena następuje przy każdym pomiarze, więc „od razu” oznacza po wykryciu
-podczas pomiaru, a nie ciągłą obserwację w deep sleep.
+Alarm wzrostu porównuje średnie z całych dób z historii lokalnej: ostatnią dobę
+z dobą wcześniejszą o `alarm_rise_h`. Słońce, noc i pojedyncze odczyty się w ten
+sposób znoszą. Gdy z danych widać poziom zboża (jak na rysunku w dashboardzie, z
+ostatnich 3 dni, a przy pochmurnej pogodzie z ostatniej wyraźnej doby do 10 dni
+wstecz), od wzrostu punktów nad zbożem i na jego powierzchni odejmowany jest
+wzrost powietrza przy najwyższym punkcie. Przy nieznanym poziomie każdy punkt
+jest oceniany osobno, a wzrost musi się utrzymać przez pół doby. Ocena wymaga co
+najmniej 22 h danych w każdej z obu dób, więc zaczyna działać po ok. 2 dobach
+(przy `alarm_rise_h=72` po ok. 4), a szybkie grzanie wykrywa z opóźnieniem ok.
+doby. Alarm kończy się poniżej 3/4 progu; gdy nie ma z czym porównać (awaria
+czujnika, przerwa w danych), trwa.
+
+Próg `alarm_temp_c` jest stały i dotyczy wszystkich punktów, także powietrza nad
+zbożem, które słońce potrafi mocno nagrzać. Próg temperatury ma histerezę 1 °C;
+błędny odczyt nie kasuje gorącego punktu. Ocena następuje przy każdym pomiarze,
+więc „od razu” oznacza po wykryciu podczas pomiaru, a nie ciągłą obserwację w
+deep sleep.
 
 Nowy alarm otwiera okno Wi-Fi z pominięciem `upload_s` i liczby próbek.
 `alarm_repeat_min` (0–1440, domyślnie 180) określa ponawianie; 0 wyłącza

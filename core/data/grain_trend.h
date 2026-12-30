@@ -10,14 +10,16 @@ namespace gm {
 
 enum : uint32_t {
   kDayS = 24u * 3600u,
-  // An older level is not used: the silo may have been filled since.
+  // Clear windows of this time are taken together.
   kLevelMaxAgeS = 3u * kDayS,
+  // Without one, the last clear day up to this age, see grainLevel().
+  kLevelOldestS = 10u * kDayS,
 };
 
 // Mean temperature of every point over one day. A whole day cancels the
 // day/night cycle and the sun on the roof; noise of single readings too.
 struct DailyMeans {
-  int16_t centi[kMaxPoints];  // kHistoryMissing = less than 18 h of data
+  int16_t centi[kMaxPoints];  // kHistoryMissing = less than 22 h of data
 };
 
 // Mean over (end - 24 h, end]. The history stores changes only, so a value
@@ -34,8 +36,8 @@ struct GrainLevel {
   uint8_t exposed;  // bit per point: in the air or at the grain surface
 };
 
-// Newest day with enough weather to tell, up to
-// kLevelMaxAgeS back from `end`.
+// Exposed points of the last days before `end`; false = not known. The silo
+// may have been filled since, so an old level needs a top that still moves.
 // heightCm: per point, negative = unknown (then the point numbers count).
 bool grainLevel(HistoryLog& history, uint32_t end, uint32_t maxGapS,
                 const int16_t heightCm[kMaxPoints], GrainLevel* out);
