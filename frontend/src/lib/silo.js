@@ -83,6 +83,20 @@ export function spreadLabels(ys, gap, minY, maxY) {
   return res;
 }
 
+/**
+ * Height (y) of the grain surface at the probe for an estimate from fill.js:
+ * at the surface point, else halfway between the highest buried and the lowest
+ * free point. Without an
+ * estimate the silo is drawn full, as there is nothing to show.
+ */
+export function fillY(layout, fill, geom = SILO) {
+  const y = (p) => (p ? layout.find((m) => m.point === p.point)?.y : geom.tipY);
+  if (fill && fill.at && y(fill.at) !== undefined) return y(fill.at);
+  const a = fill ? y(fill.below) : undefined;
+  const b = fill ? y(fill.above) : undefined;
+  return a === undefined || b === undefined ? geom.topY + 2 : (a + b) / 2;
+}
+
 /** Outline path of the silo body (roof + cylinder + hopper). */
 export function siloPath(g = SILO) {
   const { cx, roofApexY, eaveY, wallLeft, wallRight, wallBottomY, hopperBottomY, outletHalf } = g;

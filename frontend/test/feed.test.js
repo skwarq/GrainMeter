@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   alerts,
+  dailyTrend,
   change24h,
   downsample,
   gapThreshold,
@@ -108,12 +109,62 @@ test('pointStats and change24h', () => {
   ); // < 24 h of data
 });
 
+// 8 points over 30 h; the air (6-8) follows the weather and warms up by
+// `air` degC a day, point 5 at the surface follows it damped, 1-4 are flat.
+const siloFeed = (extra = {}, air = 5) =>
+  feed(73, (h) => {
+    const wave = Math.sin((h / 24) * 2 * Math.PI) * 3;
+    const warm = (h / 24) * air;
+    const v = [5, 5, 5, 6, 6 + wave * 0.4 + warm * 0.6, 7 + wave + warm, 7 + wave + warm, 7 + wave + warm];
+    return Object.fromEntries(v.map((x, i) => ['field' + (i + 1), String(x + (extra[i + 1] ? extra[i + 1](h) : 0))]));
+  });
+const kinds = (f, settings) => alerts(f, { staleMinutes: 0, ...settings }).map((x) => x.kind + x.point);
+
+test('warmer weather is not self-heating of the points above the grain', () => {
+  assert.deepEqual(kinds(siloFeed(), { maxTemp: 25, risePerDay: 3 }), []);
+  // hot air under the roof in summer
+  const roof = () => 20;
+  assert.deepEqual(kinds(siloFeed({ 6: roof, 7: roof, 8: roof }, 0), { maxTemp: 25, risePerDay: 0 }), []);
+});
+
+test('self-heating is still reported in and on the grain', () => {
+  const heat = (h) => (h / 24) * 4;
+  assert.deepEqual(kinds(siloFeed({ 3: heat }), { maxTemp: 25, risePerDay: 3 }), ['rising3']);
+  // the surface warms up more than the weather explains
+  assert.deepEqual(kinds(siloFeed({ 5: (h) => (h / 24) * 6 }), { maxTemp: 50, risePerDay: 3 }), ['rising5']);
+  assert.deepEqual(kinds(siloFeed({ 2: () => 21, 5: () => 21 }, 0), { maxTemp: 25, risePerDay: 3 }), ['hot2', 'hot5']);
+  // much hotter than the air at the top: not the weather
+  assert.deepEqual(kinds(siloFeed({ 6: () => 20 }, 0), { maxTemp: 25, risePerDay: 3 }), ['hot6']);
+});
+
+test('with two days of data whole days are compared, not two moments', () => {
+  // a sunny afternoon after a cloudy one; the grain level is not known
+  const sunny = feed(52, (h) => ({ field1: '5', field2: h >= 48 ? '11' : '6' }));
+  assert.ok(change24h(sunny, 1) >= 5);
+  assert.deepEqual(kinds(sunny, { maxTemp: null, risePerDay: 3 }), []);
+  const heating = feed(73, (h) => ({ field1: '5', field2: String(5 + h / 6) }));
+  assert.ok(Math.abs(dailyTrend(heating, 1) - 4) < 0.05);
+  assert.deepEqual(kinds(heating, { maxTemp: null, risePerDay: 3 }), ['rising2']);
+  assert.equal(
+    dailyTrend(
+      feed(40, () => ({ field1: '5' })),
+      0,
+    ),
+    null,
+  );
+});
+
+test('unknown grain level: every point is watched', () => {
+  const f = feed(73, (h) => ({ field1: '5', field2: String(5 + h * 0.2) }));
+  assert.deepEqual(kinds(f, { maxTemp: 25, risePerDay: 3 }), ['rising2']);
+});
+
 test('alerts: hot, rising, sensor and stale', () => {
-  const f = feed(30, (h) => ({
-    field1: String(15 + h * 0.2), // +4.8 in 24 h
+  const f = feed(73, (h) => ({
+    field1: String(15 + h * 0.2), // +4.8 a day
     field2: '31',
-    field3: h === 29 ? null : '10',
-    status: h === 29 ? 'seq=30 p3:missing' : '',
+    field3: h === 72 ? null : '10',
+    status: h === 72 ? 'seq=30 p3:missing' : '',
   }));
   const now = f.entries[f.entries.length - 1].t + 10 * 60000;
   const a = alerts(f, { maxTemp: 30, risePerDay: 3, staleMinutes: 150 }, now);

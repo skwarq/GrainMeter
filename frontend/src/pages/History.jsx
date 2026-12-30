@@ -8,7 +8,7 @@ import { Card, KV, Loading, PageHead } from '../components/ui.jsx';
 import { SiloView, TempLegend } from '../components/SiloView.jsx';
 import { ALERT_DEFAULTS, AlertsCard, DeviceCharts, HistoryCard, PointTable } from '../components/History.jsx';
 import { describeError } from '../lib/errors.js';
-import { RANGES, deviceFeed, deviceSummary } from '../lib/feed.js';
+import { RANGES, WATCH_MS, deviceFeed, deviceSummary, feedSince } from '../lib/feed.js';
 import { historyCapacityDays, loadHistory } from '../lib/historyLoader.js';
 import { formatBytes, rssiPercent } from '../lib/format.js';
 import { batteryPercent } from '../lib/battery.js';
@@ -87,7 +87,8 @@ export function History() {
         const nowMs = deviceNowRef.current || Date.now();
         const f = await loadHistory({
           nowMs,
-          rangeMs: RANGES[range],
+          // the warnings compare whole days, also when a shorter range is shown
+          rangeMs: Math.max(RANGES[range], WATCH_MS),
           fetchPage: (from, to) => api.getHistoryPage(from, to, signal),
           cache: dayCache,
           fields,
@@ -139,22 +140,23 @@ export function History() {
       </Card>
     );
   } else {
+    const shown = feedSince(feed, now - RANGES[range]);
     body = (
       <>
         {progress && <p class="muted small">{t('hist.loadingDays', progress)}</p>}
         <AlertsCard feed={feed} settings={SETTINGS} now={now} />
         <div class="dash-grid">
-          <HistoryCard feed={feed} range={range} onRange={setRange} now={now} />
+          <HistoryCard feed={shown} range={range} onRange={setRange} now={now} />
           <Card title={t('dash.siloNow')} icon="overview" class="dash-silo span-all">
             <div class="silo-wrap">
               <div>
                 <SiloView points={points} />
                 <TempLegend />
               </div>
-              <PointTable feed={feed} settings={SETTINGS} points={points} />
+              <PointTable feed={shown} watch={feed} settings={SETTINGS} points={points} />
             </div>
           </Card>
-          <DeviceHistoryCard feed={feed} range={range} now={now} info={info} />
+          <DeviceHistoryCard feed={shown} range={range} now={now} info={info} />
         </div>
       </>
     );

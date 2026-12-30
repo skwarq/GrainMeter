@@ -3,10 +3,10 @@ import { translate, DEFAULT_LANG, LANGS } from '../i18n/translate.js';
 import { I18nContext, tOr, useI18n } from '../components/i18n.js';
 import { Badge, Button, Card, KV, Loading, Logo } from '../components/ui.jsx';
 import { ALERT_DEFAULTS, AlertsCard, HistoryCard, PointTable } from '../components/History.jsx';
-import { SiloView, TempLegend } from '../components/SiloView.jsx';
+import { FillNote, SiloView, TempLegend } from '../components/SiloView.jsx';
 import { batteryPercent, batteryForecast, batteryForecastText, batteryRuntimeText } from '../lib/battery.js';
 import { formatDuration } from '../lib/format.js';
-import { RANGES, alerts as findAlerts, latestDiag, latestPoints } from '../lib/feed.js';
+import { RANGES, WATCH_MS, alerts as findAlerts, feedSince, grainFill, latestDiag, latestPoints } from '../lib/feed.js';
 import { formatTemp } from '../lib/temp.js';
 import { powerTone } from '../lib/power.js';
 import { latestWindowMs, predictWake } from '../lib/wake.js';
@@ -83,7 +83,12 @@ export function App() {
     if (!settings) return;
     setState((s) => ({ ...s, loading: true }));
     const startMs = Date.now() - RANGES[range];
-    const main = loadFeed({ channelId: settings.channelId, readKey: settings.readKey, startMs });
+    // The warnings compare whole days, also when a shorter range is shown.
+    const main = loadFeed({
+      channelId: settings.channelId,
+      readKey: settings.readKey,
+      startMs: Math.min(startMs, Date.now() - WATCH_MS),
+    });
     const diag = settings.diagChannelId
       ? loadFeed({ channelId: settings.diagChannelId, readKey: settings.diagReadKey, startMs })
       : Promise.resolve(null);
@@ -101,7 +106,8 @@ export function App() {
     setNow(Date.now());
     setState({
       loading: false,
-      main: m.status === 'fulfilled' ? m.value : null,
+      main: m.status === 'fulfilled' ? feedSince(m.value, startMs) : null,
+      watch: m.status === 'fulfilled' ? m.value : null,
       mainLast: mLast,
       error: m.status === 'rejected' ? m.reason : null,
       diag: d.status === 'fulfilled' ? d.value : null,
@@ -160,11 +166,14 @@ export function App() {
   const feed = state.main;
   // Newest data: from the range, or the last entry outside it.
   const inRange = !!(feed && feed.entries.length > 0);
-  const current = inRange ? feed : state.mainLast && state.mainLast.entries.length > 0 ? state.mainLast : feed;
+  const outside = [state.watch, state.mainLast].find((f) => f && f.entries.length > 0);
+  const current = inRange ? feed : outside || feed;
+  const watch = outside || current;
+  const fill = grainFill(watch);
   const lastEntry = current && current.entries[current.entries.length - 1];
   const ageS = lastEntry ? Math.max(0, Math.round((now - lastEntry.t) / 1000)) : null;
   const future = lastEntry ? isFuture(lastEntry.t, now) : false;
-  const alerts = current ? findAlerts(current, settings, now) : [];
+  const alerts = current ? findAlerts(watch, settings, now) : [];
   const stale = alerts.some((a) => a.kind === 'stale');
 
   return (
@@ -214,7 +223,7 @@ export function App() {
 
         {(feed || state.diag) && (
           <>
-            {current && <AlertsCard feed={current} settings={{ ...ALERT_DEFAULTS, ...settings }} now={now} />}
+            {current && <AlertsCard feed={watch} settings={{ ...ALERT_DEFAULTS, ...settings }} now={now} />}
 
             <div class="dash-grid">
               <Card title={t('dash.siloNow')} icon="overview" class="dash-silo">
@@ -230,10 +239,11 @@ export function App() {
                     )}
                     <div class="silo-wrap">
                       <div>
-                        <SiloView points={latestPoints(current)} />
+                        <SiloView points={latestPoints(current)} fill={fill} />
+                        <FillNote fill={fill} />
                         <TempLegend />
                       </div>
-                      <PointTable feed={current} settings={settings} />
+                      <PointTable feed={current} watch={watch} settings={settings} />
                     </div>
                   </>
                 ) : (

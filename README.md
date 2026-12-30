@@ -809,11 +809,21 @@ ThingSpeak w przeglądarce, więc działa na telefonie i komputerze z każdego
 miejsca, bez własnego serwera. Pokazuje:
 
 - silos z aktualnymi temperaturami punktów i czasem ostatniego pomiaru,
+- orientacyjny poziom zboża na rysunku silosu, bez wpisywania czegokolwiek:
+  punkt w zbożu prawie nie zmienia temperatury w ciągu doby, a punkt w
+  powietrzu tak, więc zboże kończy się między nimi (dokładność = rozstaw
+  punktów, zwykle 1 m); punkt z wyraźnie stłumionym wahaniem jest na
+  powierzchni. Potrzebna doba danych i zmiana temperatury powietrza
+  o ok. 3 °C; inaczej rysunek jest blady z dopiskiem „poziom nieznany”,
 - historię wszystkich punktów (24 h / 7 dni / 30 dni) z wartościami po
   najechaniu, przełączaniem punktów i przerwami tam, gdzie brak danych,
 - tabelę: teraz, zmiana w 24 h, min, max,
 - ostrzeżenia: temperatura alarmowa, wzrost na dobę (samozagrzewanie), błąd
-  czujnika, brak nowych danych,
+  czujnika, brak nowych danych
+  (gdy poziom zboża jest znany, punkty nad zbożem i na jego powierzchni
+  ostrzegają dopiero, gdy grzeją się wyraźnie bardziej niż powietrze u góry,
+  więc samo ocieplenie na dworze nie daje alarmu; porównywane są średnie
+  dobowe, więc potrzebne są ok. dwie doby danych),
 - stan urządzenia z kanału diagnostycznego (bateria, tryb zasilania, Wi-Fi,
   bufor, nieudane wysyłki).
 

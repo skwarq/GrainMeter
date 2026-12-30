@@ -1,11 +1,15 @@
-import { SILO, markerLayout, spreadLabels, siloPath, grainPath } from '../lib/silo.js';
+import { SILO, markerLayout, spreadLabels, siloPath, grainPath, fillY } from '../lib/silo.js';
 import { tempColor, pointState, formatTemp, TEMP_STOPS, TEMP_MIN, TEMP_MAX } from '../lib/temp.js';
 import { useI18n, tOr } from './i18n.js';
 
 const G = SILO;
 
-/** Cross-section of the silo with the probe and its measuring points. */
-export function SiloView({ points }) {
+/**
+ * Cross-section of the silo with the probe and its measuring points.
+ * `fill`: grain level estimate (lib/fill.js); null = unknown, drawn faint;
+ * omitted = no estimate on this page, drawn full.
+ */
+export function SiloView({ points, fill }) {
   const { t } = useI18n();
   const list = points && points.length ? points : [];
   const layout = markerLayout(list, G);
@@ -57,7 +61,7 @@ export function SiloView({ points }) {
 
       {/* body */}
       <path d={siloPath(G)} fill="url(#wall)" stroke="var(--silo-line)" stroke-width="2.5" stroke-linejoin="round" />
-      <path d={grainPath(G.topY + 2, G)} fill="url(#grain)" opacity=".95" />
+      <path d={grainPath(fillY(layout, fill, G), G)} fill="url(#grain)" opacity={fill === null ? '.3' : '.95'} />
       <g stroke="var(--silo-rib)" stroke-width="1">
         {ribs.map((y) => (
           <line key={y} x1={G.wallLeft + 1} y1={y} x2={G.wallRight - 1} y2={y} />
@@ -188,5 +192,30 @@ export function TempLegend() {
         </span>
       </div>
     </div>
+  );
+}
+
+/** One line under the drawing: where the grain surface is, as far as known. */
+export function FillNote({ fill }) {
+  const { t, lang } = useI18n();
+  if (!fill) return <p class="muted small">{t('fill.unknown')}</p>;
+  const { below, at, above } = fill;
+  const m = (cm) => (cm / 100).toLocaleString(lang === 'en' ? 'en-GB' : 'pl-PL');
+  const known = above.heightCm !== null && (!below || below.heightCm !== null);
+  const text = at
+    ? at.heightCm !== null
+      ? t('fill.atHeight', { h: m(at.heightCm) })
+      : t('fill.atPoint', { p: at.point })
+    : !below
+      ? known
+        ? t('fill.belowHeight', { h: m(above.heightCm) })
+        : t('fill.belowPoint', { p: above.point })
+      : known
+        ? t('fill.heights', { a: m(below.heightCm), b: m(above.heightCm) })
+        : t('fill.points', { a: below.point, b: above.point });
+  return (
+    <p class="small" title={t('fill.hint')}>
+      <strong>{text}</strong> <span class="muted">{t('fill.rough')}</span>
+    </p>
   );
 }
