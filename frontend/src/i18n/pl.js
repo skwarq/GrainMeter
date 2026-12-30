@@ -58,8 +58,8 @@ export default {
 
   'alarm.title': 'Alarm temperatury',
   'alarm.alarm_temp_c': 'Próg temperatury (°C, 0 = wyłączony)',
-  'alarm.alarm_rise_c': 'Próg wzrostu (°C, 0 = wyłączony)',
-  'alarm.alarm_rise_h': 'Okno wzrostu (godziny)',
+  'alarm.alarm_rise_c': 'Próg wzrostu średniej dobowej (°C, 0 = wyłączony)',
+  'alarm.alarm_rise_h': 'Porównaj z dobą sprzed (godzin, min. 24)',
   'alarm.alarm_repeat_min': 'Powtarzanie (minuty, 0 = bez powtórzeń)',
   'alarm.hint':
     'Ocena po pomiarze. Histereza progu: 1 °C. Wzrost wymaga historii z podanego czasu. Alarm otwiera Wi-Fi od razu, poza trybem critical.',

@@ -4,6 +4,22 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.4.8
+
+2026-12-30
+
+- Alarm wzrostu temperatury (`alarm_rise_c`) nie reaguje już na słońce i
+  pogodę: porównuje średnie dobowe zamiast dwóch pojedynczych odczytów, a gdy
+  z danych widać poziom zboża, od wzrostu punktów nad zbożem i na jego
+  powierzchni odejmuje wzrost powietrza u góry silosu. Pierwsza ocena jest po
+  ok. 2 dobach historii.
+- Powiadomienie o wzroście podaje punkt, wzrost średniej dobowej i obecną
+  temperaturę.
+- Dashboard: orientacyjny poziom zboża na rysunku silosu, bez wpisywania
+  czegokolwiek.
+- Dashboard i portal: ostrzeżenia o samozagrzewaniu działają według tych
+  samych zasad co alarm wzrostu.
+
 ## 0.4.7
 
 2026-12-29

@@ -73,11 +73,16 @@ void notifyText(const Config& c, const NotifyEvent& e, char* out, size_t cap) {
              e.reason == 2 ? "critical" : "economy");
   } else if (e.type == NotifyClear) {
     snprintf(out, cap, "%s: alarm ustąpił (punkt %u).", c.deviceName, e.point);
-  } else {
+  } else if (e.reason == AlarmRise) {
+    const uint32_t hours = c.alarmRiseH < 24 ? 24 : c.alarmRiseH;
     snprintf(out, cap,
-             "%s: alarm %s, punkt %u, temperatura %.2f °C, wzrost %.2f °C.",
-             c.deviceName, e.reason == AlarmTemp ? "temperatury" : "wzrostu",
-             e.point, e.centi / 100.0, e.riseCenti / 100.0);
+             "%s: punkt %u się grzeje. Średnia dobowa wzrosła o %.1f °C w "
+             "%lu h, teraz %.1f °C. Możliwe samozagrzewanie ziarna.",
+             c.deviceName, e.point, e.riseCenti / 100.0,
+             static_cast<unsigned long>(hours), e.centi / 100.0);
+  } else {
+    snprintf(out, cap, "%s: alarm temperatury, punkt %u, temperatura %.2f °C.",
+             c.deviceName, e.point, e.centi / 100.0);
   }
 }
 void GrainMeter::sendNotifications() {

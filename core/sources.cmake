@@ -18,6 +18,7 @@ set(GM_CORE_SOURCES
   ${GM_CORE_DIR}/data/rommap.cpp
   ${GM_CORE_DIR}/data/retained_state.cpp
   ${GM_CORE_DIR}/data/retained_clock.cpp
+  ${GM_CORE_DIR}/data/grain_trend.cpp
   ${GM_CORE_DIR}/data/history_log.cpp
   ${GM_CORE_DIR}/comm/talkback.cpp
   ${GM_CORE_DIR}/comm/thingspeak.cpp

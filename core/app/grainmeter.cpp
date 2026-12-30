@@ -301,7 +301,12 @@ const MeasureReport& GrainMeter::measure(bool store) {
     }
     st_->seal();
   }
-  alarmEvaluate(st_->alarm, cfg_, m, history_, historyMaxGapS());
+  int16_t heights[kMaxPoints];
+  for (int i = 0; i < kMaxPoints; ++i) {
+    const RomMap::Entry* e = map_.findPoint(static_cast<uint8_t>(i + 1));
+    heights[i] = e != nullptr ? e->heightCm : static_cast<int16_t>(-1);
+  }
+  alarmEvaluate(st_->alarm, cfg_, m, history_, historyMaxGapS(), heights);
   st_->seal();
   return m;
 }

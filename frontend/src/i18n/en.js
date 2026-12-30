@@ -57,8 +57,8 @@ export default {
 
   'alarm.title': 'Temperature alarm',
   'alarm.alarm_temp_c': 'Temperature threshold (°C, 0 = off)',
-  'alarm.alarm_rise_c': 'Rise threshold (°C, 0 = off)',
-  'alarm.alarm_rise_h': 'Rise window (hours)',
+  'alarm.alarm_rise_c': 'Daily mean rise threshold (°C, 0 = off)',
+  'alarm.alarm_rise_h': 'Compare with the day before (hours, min. 24)',
   'alarm.alarm_repeat_min': 'Repeat interval (minutes, 0 = no repeats)',
   'alarm.hint':
     'Evaluated after each measurement. Threshold hysteresis: 1 °C. Rise requires history from the target time. Alarms open Wi-Fi immediately except in critical mode.',
