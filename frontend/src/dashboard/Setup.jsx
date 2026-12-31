@@ -56,6 +56,8 @@ export function Setup({ initial, onSave, onCancel, onForget }) {
       maxTemp: clean.maxTemp === '' ? null : Number(clean.maxTemp),
       risePerDay: clean.risePerDay === '' ? 0 : Number(clean.risePerDay),
       staleMinutes: clean.staleMinutes === '' ? 0 : Number(clean.staleMinutes),
+      diameterM: Number(clean.diameterM) || 0,
+      density: Number(clean.density) || 0,
     });
   };
 
@@ -136,6 +138,17 @@ export function Setup({ initial, onSave, onCancel, onForget }) {
           </Field>
           <Field label={t('dash.staleMinutes')} hint={t('dash.staleHint')}>
             <input type="number" step="10" min="0" value={f.staleMinutes} onInput={set('staleMinutes')} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title={t('dash.siloSize')} icon="overview">
+        <div class="form-grid">
+          <Field label={t('dash.diameter')} hint={t('dash.diameterHint')}>
+            <input type="number" step="0.01" min="0" value={f.diameterM || ''} onInput={set('diameterM')} />
+          </Field>
+          <Field label={t('dash.density')} hint={t('dash.densityHint')}>
+            <input type="number" step="0.01" min="0" max="2" value={f.density || ''} onInput={set('density')} />
           </Field>
         </div>
       </Card>

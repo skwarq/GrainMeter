@@ -97,7 +97,9 @@ struct RetainedState {
 
   uint8_t hasMeasured;
   uint8_t hasUploadAttempt;
-  uint8_t reserved[2];
+  // Monotonic quarter of an hour (modulo 2^16 = 682 days) when the "device is
+  // silent" message was last postponed, 0 = none waits (was reserved, 0).
+  uint16_t silentQuarter;
   uint32_t lastMeasureMonoS;
   uint32_t lastUploadAttemptMonoS;
 

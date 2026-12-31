@@ -235,6 +235,13 @@ gm::HttpResult PcHttpClient::get(const char* url, uint32_t timeoutMs,
   std::string body;
   if (std::strncmp(url, "mock://updates/", 15) == 0) {
     readUpdateFile(url, &body, &res);
+  } else if (std::strncmp(url, "mock://notify/", 14) == 0) {
+    // ntfy cancels a waiting message with GET /<topic>/<sequence>/delete
+    if (notifications_.size() == 12) notifications_.pop_front();
+    notifications_.push_back("{\"cancelled\":\"" + std::string(url + 14) +
+                             "\"}");
+    res.transportOk = true;
+    res.status = 200;
   } else {
     std::string origin, path;
     if (!networkUrl(url, &origin, &path, &res)) {

@@ -10,6 +10,7 @@ namespace gm {
 static const uint32_t kDefaultMeasureS = 15 * 60;
 static const uint32_t kDefaultUploadS = 60 * 60;
 static const uint32_t kMaxIntervalS = 7 * 24 * 3600;
+static const uint32_t kMaxSilentH = 72;  // longest delay ntfy.sh accepts
 static const uint32_t kMinUploadS =
     15;  // ThingSpeak: >= 15 s between bulk calls
 
@@ -50,6 +51,7 @@ void configDefaults(Config* cfg, const char* defaultReportUrl,
   cfg->apDelayS = 60;
   cfg->alarmRiseH = 24;
   cfg->alarmRepeatMin = 180;
+  cfg->alarmSilentH = 12;
   copyStr(cfg->updateUrl, sizeof(cfg->updateUrl),
           defaultUpdateUrl != nullptr ? defaultUpdateUrl : "");
 }
@@ -387,6 +389,8 @@ bool configApplyForm(const Form& form, const ConfigLimits& limits, Config* cfg,
       {"alarm_rise_h", &next.alarmRiseH, 1, 72, "alarm_rise_h: 1..72"},
       {"alarm_repeat_min", &next.alarmRepeatMin, 0, 1440,
        "alarm_repeat_min: 0..1440"},
+      {"alarm_silent_h", &next.alarmSilentH, 0, kMaxSilentH,
+       "alarm_silent_h: 0..72"},
       {"diag_every_h", &next.diagEveryH, 0, 168, "diag_every_h: 0..168"},
       {"batt_low_mv", &next.battLowMv, 0, 4500,
        "batt_low_mv: 0 (off) or 2500..4500"},
@@ -619,6 +623,7 @@ bool configLoad(KeyValueStore& store, Config* cfg, RomMap* map,
       {"upload_s", &cfg->uploadIntervalS, kMinUploadS, kMaxIntervalS},
       {"alarm_rise_h", &cfg->alarmRiseH, 1, 72},
       {"alarm_repeat_m", &cfg->alarmRepeatMin, 0, 1440},
+      {"alarm_silent_h", &cfg->alarmSilentH, 0, kMaxSilentH},
       {"diag_every_h", &cfg->diagEveryH, 0, 168},
       {"batt_low_mv", &cfg->battLowMv, 0, 4500},
       {"batt_crit_mv", &cfg->battCritMv, 0, 4500},
@@ -703,6 +708,7 @@ bool configSave(KeyValueStore& store, const Config& cfg) {
     uint32_t value;
   } nums[] = {{"alarm_rise_h", cfg.alarmRiseH},
               {"alarm_repeat_m", cfg.alarmRepeatMin},
+              {"alarm_silent_h", cfg.alarmSilentH},
               {"diag_every_h", cfg.diagEveryH},
               {"batt_low_mv", cfg.battLowMv},
               {"batt_crit_mv", cfg.battCritMv},
@@ -758,6 +764,7 @@ void configWriteJson(JsonWriter& w, const Config& cfg) {
       .centi(static_cast<int16_t>(cfg.alarmRiseCenti))
       .kvu("alarm_rise_h", cfg.alarmRiseH)
       .kvu("alarm_repeat_min", cfg.alarmRepeatMin)
+      .kvu("alarm_silent_h", cfg.alarmSilentH)
       .kv("notify_ntfy_url", cfg.notifyNtfyUrl)
       .kvb("notify_tg_token_set", cfg.notifyTgToken[0] != 0)
       .kv("notify_tg_chat", cfg.notifyTgChat)

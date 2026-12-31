@@ -10,6 +10,9 @@ export const DEFAULTS = {
   maxTemp: 25, // degC: grain above this needs attention
   risePerDay: 3, // degC per 24 h: typical sign of self-heating
   staleMinutes: 150, // device uploads hourly: > 2.5 h without data = problem
+  // Silo size for the amount of grain; the page states both values.
+  diameterM: 5.35, // NBIN100WU: 22.5 m2
+  density: 0.72, // t/m3, dry maize
   range: '7d',
 };
 
@@ -47,7 +50,7 @@ export function validateSettings(s) {
   if (s.readKey && !/^[A-Za-z0-9]{8,32}$/.test(s.readKey.trim())) return 'dash.errKey';
   if (s.diagChannelId && !/^\d{1,9}$/.test(String(s.diagChannelId).trim())) return 'dash.errChannel';
   if (s.diagReadKey && !/^[A-Za-z0-9]{8,32}$/.test(s.diagReadKey.trim())) return 'dash.errKey';
-  for (const k of ['maxTemp', 'risePerDay', 'staleMinutes']) {
+  for (const k of ['maxTemp', 'risePerDay', 'staleMinutes', 'diameterM', 'density']) {
     if (s[k] !== '' && s[k] !== null && !Number.isFinite(Number(s[k]))) return 'dash.errNumber';
   }
   return '';

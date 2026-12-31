@@ -14,6 +14,7 @@ import {
   parseStatus,
   pointStats,
   segments,
+  slowTrend,
   thingSpeakTime,
   toNumber,
 } from '../src/lib/feed.js';
@@ -570,4 +571,20 @@ test('percent views: battery from the LiPo curve, signal -90..-50 dBm', async ()
   });
   assert.deepEqual(f.entries[0].values, [13, 50]); // 3.70 V: between 3.69 V (10 %) and 3.71 V (15 %)
   assert.deepEqual(f.entries[1].values, [null, null]);
+});
+
+test('slowTrend compares daily means a week apart, less while history is short', () => {
+  // +0.1 degC a day under a daily wave
+  const grain = (h) => ({ field1: 10 + (0.1 * h) / 24 + 3 * Math.sin((h * Math.PI) / 12), field2: 5 });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.05, `${a} ${b}`);
+  const long = slowTrend(feed(10 * 24, grain), 0);
+  assert.equal(long.days, 7);
+  near(long.delta, 0.7);
+  const short = slowTrend(feed(5 * 24, grain), 0);
+  assert.equal(short.days, 4);
+  near(short.delta, 0.4);
+  near(slowTrend(feed(10 * 24, grain), 1).delta, 0);
+  assert.equal(slowTrend(feed(3 * 24 + 12, grain), 0), null);
+  assert.equal(slowTrend(feed(10 * 24, grain), 5), null);
+  assert.equal(slowTrend({ entries: [], fields: [] }, 0), null);
 });

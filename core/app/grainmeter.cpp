@@ -564,6 +564,8 @@ const LastUpload& GrainMeter::upload(bool alarmWindow) {
       for (unsigned ch = 0; ch < 2; ++ch) notifySend(cfg_, *p_.http, ch, text);
     }
   }
+  // Last: another server, so another TLS handshake.
+  refreshSilentAlarm();
   p_.http->endSession();
   p_.net->disconnect();
   finishUpload(mainOk, mainStatus, msg);
@@ -1244,6 +1246,18 @@ bool GrainMeter::applyConfig(const Form& form, char* err, size_t cap) {
     return false;  // cfg_ untouched; store may hold a partial write until next
                    // save
   }
+  // A message waiting with another delay or on another topic is replaced, or
+  // cancelled when switched off, at once: the next regular window may come
+  // after its delivery.
+  const uint32_t silentMin = silentPlan(next).delayMin;
+  if (st_->silentQuarter &&
+      (silentMin != silentPlan(cfg_).delayMin ||
+       strcmp(next.notifyNtfyUrl, cfg_.notifyNtfyUrl) != 0 ||
+       strcmp(next.deviceName, cfg_.deviceName) != 0)) {
+    if (silentMin || !next.notifyNtfyUrl[0]) st_->silentQuarter = 0;
+    if (next.notifyNtfyUrl[0]) st_->alarm.pendingWindow = 1;
+    st_->seal();
+  }
   cfg_ = next;
   p_.sys->configApplied(cfg_);
   GM_LOGI(kTag, "configuration saved");
@@ -1628,6 +1642,7 @@ void GrainMeter::writeAlarm(JsonWriter& w) {
       .kvu("last_notify_mono_s", a.lastNotifyMonoS)
       .kvu("last_window_mono_s", a.lastWindowMonoS)
       .kvb("pending_window", a.pendingWindow != 0)
+      .kvb("silence_armed", st_->silentQuarter != 0)
       .kvu("pending_events", a.count)
       .kvu("dropped_events", a.dropped)
       .endObject();

@@ -3,7 +3,7 @@ import { translate, DEFAULT_LANG, LANGS } from '../i18n/translate.js';
 import { I18nContext, tOr, useI18n } from '../components/i18n.js';
 import { Badge, Button, Card, KV, Loading, Logo } from '../components/ui.jsx';
 import { ALERT_DEFAULTS, AlertsCard, HistoryCard, PointTable } from '../components/History.jsx';
-import { FillNote, SiloView, TempLegend } from '../components/SiloView.jsx';
+import { AmountNote, FillNote, SiloView, TempLegend } from '../components/SiloView.jsx';
 import { batteryPercent, batteryForecast, batteryForecastText, batteryRuntimeText } from '../lib/battery.js';
 import { formatDuration } from '../lib/format.js';
 import {
@@ -251,9 +251,10 @@ export function App() {
                       <div>
                         <SiloView points={latestPoints(current)} fill={fill} />
                         <FillNote fill={fill} />
+                        <AmountNote fill={fill} diameterM={settings.diameterM} density={settings.density} />
                         <TempLegend />
                       </div>
-                      <PointTable feed={current} watch={watch} settings={settings} />
+                      <PointTable feed={current} watch={watch} settings={settings} trend />
                     </div>
                   </>
                 ) : (

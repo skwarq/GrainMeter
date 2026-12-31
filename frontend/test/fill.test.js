@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { dayStats } from '../src/lib/fill.js';
+import { dayStats, grainAmount } from '../src/lib/fill.js';
 import { DRAWN_MAX_AGE, alerts, grainFill as estimateFill, latestPoints, parseFeed } from '../src/lib/feed.js';
 import { fillY, markerLayout, SILO } from '../src/lib/silo.js';
 import { translate } from '../src/i18n/translate.js';
@@ -9,6 +9,7 @@ import { translate } from '../src/i18n/translate.js';
 const HOUR = 3600 * 1000;
 const T0 = Date.UTC(2026, 11, 28);
 const HEIGHTS = [50, 150, 250, 350, 450, 550, 650, 750];
+const METRE = [100, 200, 300, 400, 500, 600, 700, 800];
 
 /** amp[i] = half of the daily swing of point i+1; hourly values. */
 function feedOf(amp, { hours = 48, heights = HEIGHTS, drift = 0, quietAfter = Infinity } = {}) {
@@ -215,7 +216,7 @@ test('drawn surface: halfway between the two points, full without an estimate', 
 
 const bundle = await build({
   stdin: {
-    contents: `export { FillNote, SiloView } from './src/components/SiloView.jsx';`,
+    contents: `export { AmountNote, FillNote, SiloView } from './src/components/SiloView.jsx';`,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true,
@@ -236,7 +237,7 @@ const bundle = await build({
     },
   ],
 });
-const { FillNote, SiloView } = await import(
+const { AmountNote, FillNote, SiloView } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64')
 );
 
@@ -265,6 +266,15 @@ test('note and drawing in pl/en', () => {
         true,
       );
       assert.equal(text(FillNote({ fill: null })), translate(lang, 'fill.unknown'));
+      const five = estimateFill(feedOf([0, 0, 0, 0, 1.5, 3, 3, 3], { heights: METRE }));
+      const note = text(AmountNote({ fill: five, diameterM: 5.35, density: 0.72 }));
+      assert.ok(
+        note.includes('112 m³') && note.includes('81 t (±8 t)') && note.includes(lang === 'pl' ? '5,35' : '5.35'),
+        note,
+      );
+      const volume = text(AmountNote({ fill: five, diameterM: 5.35, density: 0 }));
+      assert.ok(volume.includes('112 m³ (±11 m³)') && !volume.includes('t/m³'), volume);
+      assert.equal(AmountNote({ fill: five, diameterM: 0, density: 0.72 }), null);
       const grain = (fill) =>
         nodes(SiloView({ points: latestPoints(feed), fill })).find((n) => n.props?.fill === 'url(#grain)').props;
       assert.equal(grain(null).opacity, '.3');
@@ -274,4 +284,19 @@ test('note and drawing in pl/en', () => {
       delete globalThis.fillI18n;
     }
   }
+});
+
+test('amount of grain from the level', () => {
+  const amount = (amp, heights = METRE) => grainAmount(estimateFill(feedOf(amp, { heights })), 5.35, 0.72);
+  const between = amount([0, 0, 0, 0, 3, 3, 3, 3]); // 4..5 m
+  assert.ok(Math.abs(between.m3 - 4.5 * 22.48) < 0.1);
+  assert.ok(Math.abs(between.m3Error - 11.24) < 0.01);
+  assert.ok(Math.abs(between.tonnes - between.m3 * 0.72) < 1e-9);
+  const empty = amount([3, 3, 3, 3, 3, 3, 3, 3]); // 0..1 m
+  assert.ok(Math.abs(empty.m3 - 0.5 * 22.48) < 0.1);
+  assert.equal(amount([0, 0, 0, 0, 3, 3, 3, 3], null), null);
+  assert.equal(grainAmount(null, 5.35, 0.72), null);
+  // the order fell back to point numbers and contradicts the heights
+  const mixed = { below: { heightCm: 500 }, at: null, above: { heightCm: 400 } };
+  assert.equal(grainAmount(mixed, 5.35, 0.72), null);
 });

@@ -640,3 +640,89 @@ TEST(Alarm, ImmediateMockUploadContainsAlarmAndRecoveryNotification) {
   ASSERT_TRUE(recovered.ok());
   EXPECT_NE(std::string(json).find("alarm ustąpił"), std::string::npos);
 }
+TEST(Alarm, SilenceMessageAloneOpensWindows) {
+  gm::Config c = config();
+  c.channelId = 0;
+  c.writeKey[0] = 0;
+  gm::RetainedState s;
+  s.init();
+  s.hasMeasured = 1;
+  const auto due = [&] {
+    return gm::schedulePlan(s, c, 100000, gm::PowerMode::Normal).uploadDue;
+  };
+  EXPECT_FALSE(due());
+  std::strcpy(c.notifyNtfyUrl, "https://ntfy.sh/silo");
+  EXPECT_TRUE(due());
+  c.alarmSilentH = 0;
+  EXPECT_FALSE(due());
+  s.silentQuarter = 7;  // still waiting on the server: to be cancelled
+  EXPECT_TRUE(due());
+}
+TEST(Alarm, SilenceMessageIsPostponedReportedAndCancelled) {
+  TestDevice t("alarm-silent");
+  ASSERT_TRUE(t.started);
+  t.dev->app().mapAuto();
+  apply(t,
+        "notify_ntfy_url=mock://notify/silo&alarm_silent_h=12&measure_s=900&"
+        "upload_s=3600");
+  const auto count = [&t](const char* what) {
+    char json[16384];
+    gm::JsonWriter w(json, sizeof(json));
+    w.beginObject();
+    t.dev->http().writeNotifyJson(w);
+    w.endObject();
+    EXPECT_TRUE(w.ok());
+    const std::string text(json);
+    int n = 0;
+    for (size_t at = 0; (at = text.find(what, at)) != std::string::npos; ++at)
+      ++n;
+    return n;
+  };
+  const auto hours = [&t](int n) {
+    for (int i = 0; i < n; ++i) {
+      t.dev->clock().advanceMs(3600000);
+      t.dev->app().upload();
+    }
+  };
+  t.dev->app().upload();
+  EXPECT_EQ(count("brak kontaktu"), 1);
+  hours(5);
+  EXPECT_EQ(count("brak kontaktu"), 1);  // not in every window
+  hours(1);
+  EXPECT_EQ(count("brak kontaktu"), 2);
+  // a lost reply: tried again in the next window
+  hours(5);
+  t.dev->http().setLostResponse(true);
+  hours(1);
+  const int lost = count("brak kontaktu");
+  t.dev->http().setLostResponse(false);
+  hours(1);
+  EXPECT_EQ(count("brak kontaktu"), lost + 1);
+  EXPECT_EQ(count("znów ma kontakt"), 0);
+  // silent for longer than announced: the message has arrived meanwhile
+  t.dev->clock().advanceMs(13 * 3600000);
+  t.dev->app().upload();
+  EXPECT_EQ(count("znów ma kontakt"), 1);
+  // 45.5 days: more than 2^16 minutes
+  t.dev->clock().advanceMs(1093ull * 3600000);
+  t.dev->app().upload();
+  EXPECT_EQ(count("znów ma kontakt"), 2);
+  // another delay: the waiting message is replaced at once, no recovery
+  apply(t, "alarm_silent_h=48");
+  EXPECT_TRUE(t.dev->app().state().alarm.pendingWindow);
+  t.dev->tick();  // without waiting for upload_s
+  EXPECT_EQ(count("2880m"), 1);
+  hours(14);
+  apply(t, "alarm_silent_h=12");
+  hours(1);
+  EXPECT_EQ(count("znów ma kontakt"), 2);
+  // back just after the delivery
+  t.dev->clock().advanceMs((12 * 60 + 5) * 60000);
+  t.dev->app().upload();
+  EXPECT_EQ(count("znów ma kontakt"), 3);
+  apply(t, "alarm_silent_h=0");
+  t.dev->tick();
+  hours(2);
+  EXPECT_EQ(count("cancelled"), 1);
+  EXPECT_EQ(t.dev->app().state().silentQuarter, 0);
+}

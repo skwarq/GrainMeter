@@ -13,6 +13,7 @@ const TEXT_FIELDS = [
   'alarm_rise_c',
   'alarm_rise_h',
   'alarm_repeat_min',
+  'alarm_silent_h',
   'notify_ntfy_url',
   'notify_tg_chat',
   'name',
@@ -395,13 +396,17 @@ export function Config() {
 
       <Card title={t('alarm.title')} icon="warn">
         <div class="form-grid">
-          {['alarm_temp_c', 'alarm_rise_c', 'alarm_rise_h', 'alarm_repeat_min'].map((k) => (
+          {['alarm_temp_c', 'alarm_rise_c', 'alarm_rise_h', 'alarm_repeat_min', 'alarm_silent_h'].map((k) => (
             <Field key={k} label={t('alarm.' + k)}>
               <input
                 type="number"
                 step={k.endsWith('_c') ? '0.01' : '1'}
                 min={k === 'alarm_rise_h' ? '1' : '0'}
-                max={{ alarm_temp_c: 80, alarm_rise_c: 20, alarm_rise_h: 72, alarm_repeat_min: 1440 }[k]}
+                max={
+                  { alarm_temp_c: 80, alarm_rise_c: 20, alarm_rise_h: 72, alarm_repeat_min: 1440, alarm_silent_h: 72 }[
+                    k
+                  ]
+                }
                 value={f[k]}
                 onInput={set(k)}
               />

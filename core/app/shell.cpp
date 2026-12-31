@@ -27,6 +27,7 @@ static const char kHelp[] =
     "                           alarm_temp_c (0..80), alarm_rise_c (0..20),\n"
     "                           alarm_rise_h (1..72), alarm_repeat_min "
     "(0..1440),\n"
+    "                           alarm_silent_h (0..72, 0 = off; ntfy only),\n"
     "                           notify_ntfy_url, notify_tg_token (secret),\n"
     "                           notify_tg_token_clear, notify_tg_chat,\n"
     "                           log_udp (0/1), log_dest (udp/mqtt),\n"

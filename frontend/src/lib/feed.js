@@ -157,6 +157,23 @@ export function change24h(feed, i, toleranceMs = 3 * HOUR) {
 }
 
 /**
+ * Slow trend of point i: {delta, days}, the change of the daily mean over the
+ * last week, or over 3-6 days while there is no older data; else null.
+ */
+export function slowTrend(feed, i) {
+  if (!feed.entries.length) return null;
+  const end = feed.entries[last(feed)].t;
+  const gap = gapThreshold(feed);
+  const mean = (days) => dayStats(feed, i, end - days * DAY, gap, DAY, FILL.meanMinSpanMs)?.mean ?? null;
+  const now = mean(0);
+  for (let days = 7; now !== null && days >= 3; days--) {
+    const before = mean(days);
+    if (before !== null) return { delta: now - before, days };
+  }
+  return null;
+}
+
+/**
  * Change of the daily mean of point i: last 24 h (before agoMs)
  * against the 24 h before.
  * Whole days cancel the sun, the nights and single odd readings. null with

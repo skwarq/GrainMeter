@@ -185,6 +185,7 @@ class GrainMeter {
   uint32_t lastRemoteMonoS_ = 0;
   void writeAlarm(JsonWriter& w);
   void sendNotifications();
+  void refreshSilentAlarm();
   void writeMeasure(JsonWriter& w);
   void writeScan(JsonWriter& w);
   void writeBuffer(JsonWriter& w);

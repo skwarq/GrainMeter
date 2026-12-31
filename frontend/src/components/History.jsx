@@ -16,6 +16,7 @@ import {
   pointStats,
   pointWarning,
   segments,
+  slowTrend,
   devicePercentFeed,
   boardTempOf,
 } from '../lib/feed.js';
@@ -217,10 +218,14 @@ export function HistoryCard({
 }
 
 /** Current / 24 h change / min / max per point; `watch` = feed for the warnings. */
-export function PointTable({ feed, watch = feed, settings, points }) {
+/** trend: also show the change over a week (needs a long `watch` feed). */
+export function PointTable({ feed, watch = feed, settings, points, trend = false }) {
   const { t } = useI18n();
   const latest = points || latestPoints(feed);
   const grain = grainExposure(watch);
+  // One column = one period; a point with a shorter history stays empty.
+  const slows = feed.fields.map((_, i) => (trend ? slowTrend(watch, i) : null));
+  const slowDays = Math.max(0, ...slows.map((s) => (s ? s.days : 0))) || 7;
   return (
     <table class="dash-table">
       <thead>
@@ -228,6 +233,7 @@ export function PointTable({ feed, watch = feed, settings, points }) {
           <th>{t('dash.colPoint')}</th>
           <th>{t('dash.colNow')}</th>
           <th>{t('dash.col24h')}</th>
+          {trend && <th title={t('dash.trendHint')}>{t('dash.trendDays', { n: slowDays })}</th>}
           <th>{t('dash.colMin')}</th>
           <th>{t('dash.colMax')}</th>
         </tr>
@@ -238,6 +244,7 @@ export function PointTable({ feed, watch = feed, settings, points }) {
           if (!hasData(feed, i) && p.status === 'not_mapped') return null;
           const s = pointStats(feed, i);
           const d = change24h(feed, i);
+          const slow = slows[i];
           const { hot, rising } = pointWarning(watch, i, p.temp_c, settings, grain);
           return (
             <tr key={i}>
@@ -254,6 +261,11 @@ export function PointTable({ feed, watch = feed, settings, points }) {
                 )}
               </td>
               <td class={'num' + (rising ? ' text-danger' : '')}>{signed(d)}</td>
+              {trend && (
+                <td class="num" title={t('dash.trendHint')}>
+                  {signed(slow && slow.days === slowDays ? slow.delta : null)}
+                </td>
+              )}
               <td class="num">{formatTemp(s.min)}</td>
               <td class="num">{formatTemp(s.max)}</td>
             </tr>

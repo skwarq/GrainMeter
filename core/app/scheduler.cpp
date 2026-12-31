@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "app/scheduler.h"
 
+#include "app/notifications.h"
+
 namespace gm {
 
 static bool elapsed(uint32_t now, uint32_t since, uint32_t interval) {
@@ -56,8 +58,10 @@ Plan schedulePlan(const RetainedState& st, const Config& cfg, uint32_t nowMonoS,
   // An empty buffer (no probe / nothing mapped yet) still gets a window every
   // upload interval: diagnostics (battery), update check and the LAN console
   // hello depend on it.
-  p.uploadDue = mode != PowerMode::Critical &&
-                (cfg.uploadConfigured() || cfg.talkbackId != 0) && spaced &&
+  // The "device is silent" message has to be postponed (or cancelled) too.
+  const bool wanted = cfg.uploadConfigured() || cfg.talkbackId != 0 ||
+                      st.silentQuarter != 0 || silentPlan(cfg).delayMin != 0;
+  p.uploadDue = mode != PowerMode::Critical && wanted && spaced &&
                 (regularCount == 0 ? st.hasMeasured != 0 : enough);
 
   if (p.measureDue || !st.hasMeasured || nowMonoS < st.lastMeasureMonoS) {

@@ -968,6 +968,18 @@ przeżywa deep sleep; przy przepełnieniu wypada najstarsze. Nieudany kanał
 czeka na kolejne okno, udany nie jest powtarzany dla tego samego zdarzenia.
 Stan widoczny jest jako `alarm` w `status`/`diag` i na karcie Przeglądu.
 
+`alarm_silent_h` (0–72, domyślnie 12, 0 wyłącza) pilnuje, czy miernik w ogóle
+działa. Miernik zostawia na serwerze ntfy zaplanowaną wiadomość „brak kontaktu”
+i zastępuje ją nową, zanim zostanie dostarczona. Gdy padnie bateria albo Wi-Fi,
+nikt jej nie przesunie i przyjdzie sama, przy domyślnych ustawieniach 6–12 h po
+ostatnim kontakcie. Przesunięcie następuje co pół tego czasu, bo wymaga osobnego
+połączenia TLS. Przy rzadkiej wysyłce czas się wydłuża, żeby zmieściło się okno
+trybu economy; powyżej ok. 17 h `upload_s` funkcja nie działa. Bez ThingSpeak miernik
+otwiera dla niej okna Wi-Fi co `upload_s`. Gdy kontakt wróci,
+przychodzi osobna wiadomość, o ile miernik nie stracił w tym czasie zasilania.
+Działa tylko przez ntfy (serwer musi obsługiwać `sequence_id`), nie przez
+Telegram. Zmiana tematu, serwera lub nazwy urządzenia może dać jedną zbędną wiadomość.
+
 Przycisk testu w Konfiguracji używa zapisanych ustawień; API
 `POST /api/notify/test` wymaga hasła serwisowego i zwraca wynik ntfy i Telegrama.
 Na PC `mock://notify/temat` zapisuje ostatnie 12 wiadomości do

@@ -79,6 +79,7 @@ struct Config {
   uint32_t alarmRiseCenti;
   uint32_t alarmRiseH;
   uint32_t alarmRepeatMin;
+  uint32_t alarmSilentH;  // ntfy message after so long without contact, 0 = off
   char notifyNtfyUrl[160];
   char notifyTgToken[96];  // secret
   char notifyTgChat[64];

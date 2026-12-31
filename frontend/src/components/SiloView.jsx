@@ -1,3 +1,4 @@
+import { grainAmount } from '../lib/fill.js';
 import { SILO, markerLayout, spreadLabels, siloPath, grainPath, fillY } from '../lib/silo.js';
 import { tempColor, pointState, formatTemp, TEMP_STOPS, TEMP_MIN, TEMP_MAX } from '../lib/temp.js';
 import { useI18n, tOr } from './i18n.js';
@@ -216,6 +217,24 @@ export function FillNote({ fill }) {
   return (
     <p class="small" title={t('fill.hint')}>
       <strong>{text}</strong> <span class="muted">{t('fill.rough')}</span>
+    </p>
+  );
+}
+
+/** Volume and weight of the grain from the level; the silo size is a setting. */
+export function AmountNote({ fill, diameterM, density }) {
+  const { t, lang } = useI18n();
+  const a = grainAmount(fill, diameterM, density);
+  if (!a) return null;
+  const n = (v, digits = 0) => v.toLocaleString(lang === 'en' ? 'en-GB' : 'pl-PL', { maximumFractionDigits: digits });
+  const size = { d: n(diameterM, 2), g: n(density || 0, 2) };
+  const m3 = { m3: n(a.m3), e3: n(a.m3Error) };
+  return (
+    <p class="small">
+      <strong>
+        {a.tonnes === null ? t('fill.amountM3', m3) : t('fill.amount', { ...m3, t: n(a.tonnes), e: n(a.tonnesError) })}
+      </strong>{' '}
+      <span class="muted">{t(a.tonnes === null ? 'fill.sizeM3' : 'fill.size', size)}</span>
     </p>
   );
 }

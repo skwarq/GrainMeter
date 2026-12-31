@@ -4,6 +4,18 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.5.0
+
+2026-12-31
+
+- Powiadomienie „miernik milczy” przez ntfy (`alarm_silent_h`, domyślnie 12 h,
+  0 wyłącza). Wiadomość czeka na serwerze ntfy, a miernik przesuwa ją przy
+  kontakcie, więc przychodzi także po rozładowaniu baterii lub utracie Wi-Fi.
+- Dashboard: szacunkowa ilość zboża w m³ i tonach. Średnicę silosu i gęstość
+  zboża można zmienić w ustawieniach strony.
+- Dashboard: trend, czyli zmiana średniej dobowej każdego punktu w ciągu
+  tygodnia (przy krótszej historii od 3 dni).
+
 ## 0.4.9
 
 2026-12-30

@@ -133,3 +133,25 @@ export function exposedPoints(feed, gapMs, recentMs, oldestMs, opt = FILL) {
   }
   return found;
 }
+
+/**
+ * Rough amount of grain under a level surface: {m3, tonnes, m3Error,
+ * tonnesError}. The surface lies anywhere between the middles of the gaps
+ * around the point at the surface, or between the buried and the free point;
+ * the error is half of that. null = level, heights or silo size unknown.
+ */
+export function grainAmount(fill, diameterM, density) {
+  if (!fill || !(diameterM > 0)) return null;
+  const { below, at, above } = fill;
+  const cm = [below, at, above].filter(Boolean).map((p) => p.heightCm);
+  if (cm.some((h) => h === null)) return null;
+  const floor = below ? below.heightCm : 0;
+  const low = at ? (floor + at.heightCm) / 2 : floor;
+  const high = at ? (at.heightCm + above.heightCm) / 2 : above.heightCm;
+  if (high < low) return null; // heights and point order disagree
+  const m3PerCm = (Math.PI * diameterM * diameterM) / 400;
+  const m3 = ((low + high) / 2) * m3PerCm;
+  const m3Error = ((high - low) / 2) * m3PerCm;
+  const known = density > 0;
+  return { m3, m3Error, tonnes: known ? m3 * density : null, tonnesError: known ? m3Error * density : null };
+}

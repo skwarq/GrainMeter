@@ -12,6 +12,16 @@ struct NotifyResult {
 bool notificationsConfigured(const Config& cfg);
 NotifyResult notifySend(const Config& cfg, HttpClient& http, unsigned channel,
                         const char* text);
+// The message "the device is silent" waits on the ntfy server and is replaced
+// (postponed) at every contact, so it arrives only when the contact stops.
+struct SilentPlan {
+  uint32_t delayMin;    // the message arrives after so long, 0 = not possible
+  uint32_t refreshMin;  // postpone it when it is at least so old
+};
+SilentPlan silentPlan(const Config& cfg);
+NotifyResult notifySilentArm(const Config& cfg, HttpClient& http,
+                             const SilentPlan& plan);
+NotifyResult notifySilentCancel(const Config& cfg, HttpClient& http);
 void notifyText(const Config& cfg, const NotifyEvent& e, char* out, size_t cap);
 }  // namespace gm
 #endif
