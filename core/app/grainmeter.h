@@ -43,9 +43,10 @@ enum {
   kHttpTimeoutMs = 15000,
   kMaxUploadBatch = kBufferCapacity,   // << 960 (ThingSpeak free limit)
   kFirmwareDownloadTimeoutMs = 30000,  // per network operation
-  // Whole download; with Wi-Fi, time sync and manifest it stays below the
-  // portal's 240 s wait for the install button.
-  kFirmwareDownloadTotalS = 150,
+  // Whole download, enough for 3 KiB/s over weak Wi-Fi. With Wi-Fi, time sync
+  // and manifest it stays below the portal's 600 s wait for the install button
+  // and the default remote_idle_min.
+  kFirmwareDownloadTotalS = 480,
 };
 
 enum class RemoteUpdateResult : uint8_t {

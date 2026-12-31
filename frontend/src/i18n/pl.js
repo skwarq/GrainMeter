@@ -547,7 +547,7 @@ export default {
   'remote.install': 'Zainstaluj {v}',
   'remote.installing': 'Pobieranie i instalowanie…',
   'remote.installingHint':
-    'Urządzenie łączy się z Wi-Fi, pobiera obraz i sprawdza podpis oraz SHA-256. To może potrwać do 2 minut; nie wyłączaj zasilania.',
+    'Urządzenie łączy się z Wi-Fi, pobiera obraz i sprawdza podpis oraz SHA-256. Zwykle trwa to do 2 minut, przy słabym sygnale do 10; nie wyłączaj zasilania.',
   'remote.confirmInstall':
     'Zainstalować wersję {v}? Urządzenie pobierze ją przez Wi-Fi i uruchomi się ponownie (portal na chwilę się rozłączy).',
   'remote.notInstalled': 'Połączenie zerwane, a urządzenie dalej ma poprzednią wersję – nie zainstalowano. {msg}',

@@ -544,7 +544,7 @@ export default {
   'remote.install': 'Install {v}',
   'remote.installing': 'Downloading and installing…',
   'remote.installingHint':
-    'The device connects to Wi-Fi, downloads the image and checks the signature and SHA-256. This can take up to 2 minutes; do not switch the power off.',
+    'The device connects to Wi-Fi, downloads the image and checks the signature and SHA-256. It usually takes up to 2 minutes, up to 10 on a weak signal; do not switch the power off.',
   'remote.confirmInstall':
     'Install version {v}? The device downloads it over Wi-Fi and restarts (the portal disconnects for a moment).',
   'remote.notInstalled': 'The connection dropped and the device still runs the previous version – not installed. {msg}',

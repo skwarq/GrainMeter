@@ -65,6 +65,31 @@ class RemoteUpdateTest : public ::testing::Test {
         << msg;
   }
 
+  // "Install" click while the image needs `seconds` to arrive.
+  void installOverLink(uint32_t seconds) {
+    const auto img = fakeImage(150000, 0x000D, "grainmeter", "9.9.9");
+    const std::string bin(img.begin(), img.end());
+    httplib::Server srv;
+    srv.Get("/fw.bin", [&](const httplib::Request&, httplib::Response& res) {
+      t.dev->clock().advanceMs(seconds * 1000ull);
+      res.set_content(bin, "application/octet-stream");
+    });
+    const int port = srv.bind_to_any_port("127.0.0.1");
+    ASSERT_GT(port, 0);
+    std::thread th([&] { srv.listen_after_bind(); });
+    srv.wait_until_ready();
+    std::ofstream(t.dir + "/updates/manifest.json")
+        << "{\"version\":\"9.9.9\",\"url\":\"http://127.0.0.1:" << port
+        << "/fw.bin\",\"sha256\":\"" << hexSha(img) << "\"}";
+    {
+      std::lock_guard<std::mutex> lock(t.dev->mutex());
+      t.dev->app().remoteUpdateNow(true);
+    }
+    t.runFor(60);
+    srv.stop();
+    th.join();
+  }
+
   TestDevice t{"remote"};
 };
 
@@ -332,6 +357,23 @@ TEST_F(RemoteUpdateTest, FollowsReleaseRedirects) {
   th.join();
   EXPECT_EQ(code(), gm::RemoteUpdateResult::Updated) << result();
   EXPECT_STREQ(t.dev->ota().runningSlot(), "ota_1");
+}
+
+// Weak Wi-Fi at the silo: the whole transfer has a time limit. The server
+// advances the simulated clock before it sends the body.
+TEST_F(RemoteUpdateTest, SlowDownloadCompletesWithinTheLimit) {
+  installOverLink(470);
+  EXPECT_EQ(code(), gm::RemoteUpdateResult::Updated) << result();
+  EXPECT_STREQ(t.dev->ota().runningSlot(), "ota_1");
+}
+
+TEST_F(RemoteUpdateTest, DownloadOverTheLimitIsReportedAsTooSlow) {
+  installOverLink(490);
+  EXPECT_EQ(code(), gm::RemoteUpdateResult::Failed);
+  EXPECT_NE(result().find("took too long"), std::string::npos) << result();
+  EXPECT_EQ(result().find("sha256"), std::string::npos) << result();
+  EXPECT_FALSE(t.dev->ota().pending());
+  EXPECT_STREQ(t.dev->ota().runningSlot(), "ota_0");
 }
 
 TEST_F(RemoteUpdateTest, QueuedRemoteSessionDefersTheManifestCheck) {

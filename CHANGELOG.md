@@ -4,6 +4,17 @@ Co wnosi każda wersja oprogramowania GrainMeter. Urządzenie samo tylko
 informuje o nowej wersji; instalacja jest zawsze decyzją użytkownika
 (portal → Aktualizacja → Zainstaluj).
 
+## 0.5.1
+
+2026-12-31
+
+- Aktualizacja przy słabym Wi-Fi: urządzenie ma 8 minut na pobranie obrazu
+  (było 2,5), a portal czeka na instalację do 10 minut.
+- Przekroczenie czasu pobierania jest zgłaszane jako „took too long”, a nie
+  jako błędna suma SHA-256.
+- Nowy skrypt `frontend/scripts/remote-update.mjs`: aktualizacja śpiącego
+  urządzenia przez internet, bez pilnowania momentu wybudzenia.
+
 ## 0.5.0
 
 2026-12-31

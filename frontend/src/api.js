@@ -156,7 +156,7 @@ export const notifyTest = () => post('/api/notify/test', null, 90000);
 export const uploadNow = () => post('/api/upload', null, 90000);
 /** Remote update: read the manifest now / download, verify and install. */
 export const remoteUpdateCheck = () => post('/api/update/check', null, 60000);
-export const remoteUpdateInstall = (version) => post('/api/update/install', { version }, 240000);
+export const remoteUpdateInstall = (version) => post('/api/update/install', { version }, 600000);
 export const mapSensor = (rom, point, heightCm) =>
   post('/api/map', { rom, point, height_cm: heightCm === null || heightCm === '' ? undefined : heightCm });
 export const unmapSensor = (rom) => post('/api/unmap', { rom });

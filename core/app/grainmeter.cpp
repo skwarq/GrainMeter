@@ -1147,7 +1147,8 @@ void GrainMeter::checkRemoteUpdate(bool install, bool manual,
                     p_.clock->monoS() + kFirmwareDownloadTotalS);
   const HttpResult d =
       p_.http->download(m.url, kFirmwareDownloadTimeoutMs, sink);
-  if (!d.transportOk || d.status != 200 || !ota_.busy()) {
+  // A timeout only stops the sink: transport and OTA still look healthy.
+  if (sink.timedOut() || !d.transportOk || d.status != 200 || !ota_.busy()) {
     const char* why = sink.timedOut()           ? "took too long"
                       : ota_.error()[0] != '\0' ? ota_.error()
                       : d.transportOk           ? "HTTP error"

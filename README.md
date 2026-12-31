@@ -1079,6 +1079,20 @@ wymagają połączenia lokalnego. Zmiana konfiguracji Wi-Fi może odciąć dost�
 zdalny. Po zdalnym restarcie portal czeka na ponowne połączenie urządzenia
 i wynik operacji; sesja jest wznawiana na pozostały czas.
 
+Aktualizacja bez pilnowania momentu wybudzenia, z komputera z Node.js:
+
+```bash
+node frontend/scripts/remote-update.mjs --version X.Y.Z [--set klucz=wartość]
+```
+
+Skrypt bierze dane dostępu z `config/device.conf`, zostawia polecenie
+wybudzenia w TalkBack i czeka na sesję. Urządzenie pobiera wydanie z GitHuba,
+a gdy to się nie uda, dostaje obraz w kawałkach przez tunel (`--via=download`
+albo `--via=chunks` wybiera jedną drogę). Po restarcie skrypt sprawdza wersję
+i mapę czujników, a potem zapisuje ustawienia z `--set`. Przy sygnale poniżej
+`--min-rssi` (domyślnie −88 dBm) nic nie zmienia i próbuje ponownie później.
+`--once` ogranicza pracę do jednej sesji, `--check` tylko odczytuje stan.
+
 Ta funkcja używa osobnego wpisu wznowienia RTC z kontrolą CRC, bez kolejnej
 zmiany układu `RetainedState`. Wcześniejsze dodanie budżetu TalkBack zmieniło
 jego układ: pierwsze uruchomienie tej wersji reinicjalizuje stare RTC
